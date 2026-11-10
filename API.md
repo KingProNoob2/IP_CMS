@@ -1,6 +1,6 @@
 # API Documentation — IP_CMS
 
-REST API backed by MySQL (utf8mb4) using pure PHP and PDO prepared statements.
+REST API backed by MySQL (utf8mb4) using pure PHP and PDO prepared statements with Bearer token authentication.
 
 ---
 
@@ -48,14 +48,34 @@ With the server running on `http://127.0.0.1:8000`:
 
 ---
 
-## 2. Architecture & Design Choices
+## 2. Authentication & Authorization
 
-- **No Framework / Zero External Dependencies**: Powered by native PHP and PDO with a lightweight ~80-line regex router ([`src/Router.php`](file:///src/Router.php)) and SPL autoloader ([`src/Autoloader.php`](file:///src/Autoloader.php)).
-- **Character Set**: Strict `utf8mb4` with `utf8mb4_unicode_ci` everywhere (MySQL database, tables, PDO connection DSN, and JSON responses with `JSON_UNESCAPED_UNICODE`) to preserve Czech diacritics.
-- **UUID Strategy**: RFC 4122 v4 UUIDs generated server-side in PHP using cryptographically secure `random_bytes(16)` via [`App\Utils\Uuid`](file:///src/Utils/Uuid.php).
-- **Images**: Handled as URL/path strings (max 500 characters).
-- **Price**: Stored in MySQL as `DECIMAL(10,2)` and cast to float in JSON output.
-- **JSON Column (`prilohy`)**: Decoded into a PHP array in JSON responses, stored as JSON string in MySQL.
+All state-changing endpoints (`POST`, `PUT`, `DELETE`) require a Bearer token in the `Authorization` header:
+```http
+Authorization: Bearer <token>
+```
+Public read endpoints (`GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{file}`) are freely accessible.
+
+### Login: `POST /api/auth/login`
+```bash
+curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "password123"}'
+```
+**Response: `200 OK`**
+```json
+{
+  "message": "Login successful",
+  "token": "4f9d023a8bc77e12...",
+  "user": "admin"
+}
+```
+
+### Logout: `POST /api/auth/logout`
+```bash
+curl -X POST http://localhost:8000/api/auth/logout \
+  -H "Authorization: Bearer <token>"
+```
 
 ---
 
@@ -84,40 +104,25 @@ With the server running on `http://127.0.0.1:8000`:
 
 ---
 
-## 4. Endpoints & cURL Examples
+## 4. Endpoints & Examples
 
 ### 4.1 Novinky (News)
 
-#### `GET /api/novinky` — List all news
+#### `GET /api/novinky` — List all news (Public)
 ```bash
 curl -i http://localhost:8000/api/novinky
 ```
-**Response: `200 OK`**
-```json
-[
-  {
-    "uid": "c1a9c39e-4b62-4f10-9b6d-88b502476d01",
-    "title": "Otevření nového pavilonu",
-    "subtitle": "Přijďte se podívat na nová zvířata",
-    "content": "Dnes jsme slavnostně otevřeli nový pavilon s moderním zázemím pro exotická zvířata.",
-    "prilohy": [
-      "/docs/program.pdf",
-      "https://example.com/mapa.jpg"
-    ],
-    "timestamp": "2026-11-10 10:00:00"
-  }
-]
-```
 
-#### `GET /api/novinky/{uid}` — Single news
+#### `GET /api/novinky/{uid}` — Single news (Public)
 ```bash
 curl -i http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01
 ```
 
-#### `POST /api/novinky` — Create news
+#### `POST /api/novinky` — Create news (Requires Bearer Token)
 ```bash
 curl -i -X POST http://localhost:8000/api/novinky \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
   -d '{
     "Title": "Den otevřených dveří",
     "Subtitle": "Vstup zdarma pro celou rodinu",
@@ -127,10 +132,11 @@ curl -i -X POST http://localhost:8000/api/novinky \
 ```
 **Response: `201 Created`** with `Location: /api/novinky/{uid}` header.
 
-#### `PUT /api/novinky/{uid}` — Update news
+#### `PUT /api/novinky/{uid}` — Update news (Requires Bearer Token)
 ```bash
 curl -i -X PUT http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01 \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
   -d '{
     "Title": "Aktualizovaný název akce",
     "Subtitle": "Nové informace",
@@ -139,9 +145,10 @@ curl -i -X PUT http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b5024
   }'
 ```
 
-#### `DELETE /api/novinky/{uid}` — Delete news
+#### `DELETE /api/novinky/{uid}` — Delete news (Requires Bearer Token)
 ```bash
-curl -i -X DELETE http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01
+curl -i -X DELETE http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01 \
+  -H "Authorization: Bearer <token>"
 ```
 **Response: `204 No Content`**
 
@@ -149,25 +156,21 @@ curl -i -X DELETE http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b5
 
 ### 4.2 Zvířata (Animals)
 
-#### `GET /api/zvirata` — List all animals
-Supported query parameters:
-- `?stav=available|reserved|sold` (Filter by status)
-- `?sort=price|datum_pridani` (Sort field)
-- `?order=asc|desc` (Sort direction)
-
+#### `GET /api/zvirata` — List all animals (Public)
 ```bash
 curl -i "http://localhost:8000/api/zvirata?stav=available&sort=price&order=asc"
 ```
 
-#### `GET /api/zvirata/{uid}` — Single animal
+#### `GET /api/zvirata/{uid}` — Single animal (Public)
 ```bash
 curl -i http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01
 ```
 
-#### `POST /api/zvirata` — Create animal
+#### `POST /api/zvirata` — Create animal (Requires Bearer Token)
 ```bash
 curl -i -X POST http://localhost:8000/api/zvirata \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
   -d '{
     "Name": "Blesk",
     "Content": "Mladý a aktivní pes.",
@@ -178,10 +181,11 @@ curl -i -X POST http://localhost:8000/api/zvirata \
 ```
 **Response: `201 Created`** with `Location: /api/zvirata/{uid}` header.
 
-#### `PUT /api/zvirata/{uid}` — Update animal
+#### `PUT /api/zvirata/{uid}` — Update animal (Requires Bearer Token)
 ```bash
 curl -i -X PUT http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01 \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
   -d '{
     "Name": "Blesk",
     "Content": "Již rezervován novým majitelem.",
@@ -191,15 +195,50 @@ curl -i -X PUT http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c6135
   }'
 ```
 
-#### `DELETE /api/zvirata/{uid}` — Delete animal
+#### `DELETE /api/zvirata/{uid}` — Delete animal (Requires Bearer Token)
 ```bash
-curl -i -X DELETE http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01
+curl -i -X DELETE http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01 \
+  -H "Authorization: Bearer <token>"
 ```
 **Response: `204 No Content`**
 
 ---
 
+### 4.3 Attachments (Uploads & Media)
+
+#### `POST /api/attachments` — Upload attachment (Requires Bearer Token)
+```bash
+curl -i -X POST http://localhost:8000/api/attachments \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@/path/to/image.png"
+```
+**Response: `201 Created`**
+```json
+{
+  "filename": "d3b07384-d113-4089-8d5a-195b0580927c.png",
+  "original_name": "image.png",
+  "mime": "image/png",
+  "size": 1048576,
+  "url": "/api/attachments/d3b07384-d113-4089-8d5a-195b0580927c.png"
+}
+```
+
+#### `GET /api/attachments/{filename}` — View/download attachment (Public)
+```bash
+curl -i http://localhost:8000/api/attachments/d3b07384-d113-4089-8d5a-195b0580927c.png
+```
+
+---
+
 ## 5. Error Responses
+
+- **401 Unauthorized** (Missing or invalid token):
+  ```json
+  {
+    "error": "unauthorized",
+    "message": "Missing Authorization header. Please pass \"Authorization: Bearer <token>\"."
+  }
+  ```
 
 - **400 Bad Request** (Malformed or missing JSON body):
   ```json
@@ -243,4 +282,3 @@ curl -i -X DELETE http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c6
     "message": "An unexpected server error occurred."
   }
   ```
-  *(Stack trace details are automatically appended only when `APP_ENV != 'production'`)*.
