@@ -5,7 +5,7 @@
 - **Zero External Dependencies**: Pure PHP 8.1+ using built-in features (`PDO`, `json_*`, `random_bytes`, `spl_autoload_register`).
 - **Separation of Concerns**:
   - `public/index.php` acts as the single Front Controller.
-  - `Router` matches HTTP methods and URI regex patterns with path parameters (`{uid}`).
+  - `Router` matches HTTP methods and URI regex patterns with path parameters (`{uid}`, `{filename}`).
   - `Controllers` handle HTTP request parsing, status codes, and input validation.
   - `Repositories` encapsulate all database and filesystem persistence queries using prepared statements.
 - **Strict Character Encoding**: End-to-end `utf8mb4` with `utf8mb4_unicode_ci` to preserve Czech diacritics.
@@ -17,7 +17,9 @@
 ```text
 IP_CMS/
 ├── .env.example              # Sample environment configuration
-├── credentials.json          # Credentials store (ignored by git)
+├── data/                     # Dedicated User Data directory (ignored by git)
+│   ├── credentials.json      # User credentials store
+│   └── attachments/          # Uploaded user files & media
 ├── CSS/
 │   └── style-global.css      # Global styles for frontend
 ├── database/
@@ -43,6 +45,7 @@ IP_CMS/
 │   ├── Router.php            # Regex route dispatcher
 │   ├── Validator.php         # Input validator
 │   ├── Controllers/
+│   │   ├── AttachmentController.php
 │   │   ├── CredentialsController.php
 │   │   ├── NovinkyController.php
 │   │   └── ZvirataController.php
@@ -68,6 +71,6 @@ flowchart LR
     D --> E[Controller]
     E --> F[Validator]
     E --> G[Repository]
-    G --> H[(MySQL Database / JSON File)]
+    G --> H[(MySQL Database / data/ Filesystem)]
     E --> I[JSON Response 2xx / 4xx / 5xx]
 ```

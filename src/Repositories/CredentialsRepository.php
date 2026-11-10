@@ -9,7 +9,7 @@ class CredentialsRepository {
      * @param string|null $filePath
      */
     public function __construct(?string $filePath = null) {
-        $this->filePath = $filePath ?? dirname(__DIR__, 2) . '/credentials.json';
+        $this->filePath = $filePath ?? dirname(__DIR__, 2) . '/data/credentials.json';
     }
 
     /**
@@ -37,6 +37,10 @@ class CredentialsRepository {
      * @return void
      */
     public function saveAll(array $credentials): void {
+        $dir = dirname($this->filePath);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
         file_put_contents($this->filePath, json_encode($credentials, JSON_PRETTY_PRINT));
     }
 

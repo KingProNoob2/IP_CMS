@@ -2,8 +2,15 @@
 
 ## 1. Storage Location & Git Ignore
 
-- The credentials store is located at `credentials.json` in the project root.
-- The root `.gitignore` file includes `credentials.json` so that real credentials are never committed to version control.
+- All user data and credentials are kept in the dedicated `data/` directory:
+  - `data/credentials.json` — User credentials store.
+  - `data/attachments/` — Uploaded user files and media.
+- The root `.gitignore` file ignores `data/` so sensitive user data and uploaded assets are never committed to version control.
+- Inside `data/`, a `.gitignore` preserves directory structure in git without committing contents:
+  ```gitignore
+  *
+  !.gitignore
+  ```
 
 ---
 
@@ -25,13 +32,6 @@ if (password_verify($inputPassword, $storedHash)) {
 
 ## 3. Web Server Access Protection
 
-When the web server document root is set to `public/` (e.g. `php -S localhost:8000 -t public`), `credentials.json` is outside the document root and cannot be downloaded directly via HTTP.
+When the web server document root is set to `public/` (e.g. `php -S localhost:8000 -t public`), `data/` sits outside the document root and cannot be downloaded directly via HTTP.
 
-If deployed on Apache with document root at project root, the provided `.htaccess` denies direct access to JSON configuration files:
-
-```apache
-<Files "credentials.json">
-    Order allow,deny
-    Deny from all
-</Files>
-```
+Uploaded attachments in `data/attachments/` are served securely through `GET /api/attachments/{filename}` by `App\Controllers\AttachmentController`, which validates filenames against directory traversal (`basename`) and sets proper MIME headers.

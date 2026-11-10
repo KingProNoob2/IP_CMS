@@ -5,6 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../src/Autoloader.php';
 
 use App\Config;
+use App\Controllers\AttachmentController;
 use App\Controllers\CredentialsController;
 use App\Controllers\NovinkyController;
 use App\Controllers\ZvirataController;
@@ -44,6 +45,7 @@ $router = new Router();
 $novinky = new NovinkyController();
 $zvirata = new ZvirataController();
 $credentials = new CredentialsController();
+$attachments = new AttachmentController();
 
 // --- Novinky Routes (MySQL) ---
 // TODO: apply auth middleware to POST/PUT/DELETE
@@ -61,11 +63,15 @@ $router->add('POST',   '/api/zvirata',       [$zvirata, 'store']);
 $router->add('PUT',    '/api/zvirata/{uid}', [$zvirata, 'update']);
 $router->add('DELETE', '/api/zvirata/{uid}', [$zvirata, 'destroy']);
 
-// --- Credentials / Users Routes (JSON Auth store) ---
+// --- Credentials / Users Routes (JSON Auth store in data/) ---
 $router->add('GET',    '/api/users',        [$credentials, 'index']);
 $router->add('POST',   '/api/users',        [$credentials, 'store']);
 $router->add('PUT',    '/api/users/{user}', [$credentials, 'update']);
 $router->add('DELETE', '/api/users/{user}', [$credentials, 'destroy']);
+
+// --- Attachments Routes (Stored in data/attachments/) ---
+$router->add('POST',   '/api/attachments',            [$attachments, 'upload']);
+$router->add('GET',    '/api/attachments/{filename}', [$attachments, 'serve']);
 
 // Dispatch request
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
