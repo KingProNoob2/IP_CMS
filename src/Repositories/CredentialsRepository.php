@@ -27,11 +27,11 @@ class CredentialsRepository {
         if (!file_exists($this->filePath)) {
             return [];
         }
-        $jsonjson = file_get_contents($this->filePath);
+        $json = file_get_contents($this->filePath);
         if ($json === false) {
             return [];
         }
-        return json_decode($jsonjson, true) ?? [];
+        return json_decode($json, true) ?? [];
     }
 
     /**
@@ -41,8 +41,8 @@ class CredentialsRepository {
      * @return string|null Password hash or null if user does not exist
      */
     public function findByUsername(string $username): ?string {
-        $usersusers = $this->findAll();
-        return $usersusers[$username] ?? null;
+        $users = $this->findAll();
+        return $users[$username] ?? null;
     }
 
     /**
@@ -83,9 +83,9 @@ class CredentialsRepository {
      * @return void
      */
     public function saveAll(array $credentials): void {
-        $directorydirectory = dirname($this->filePath);
-        if (!is_dir($directorydirectory)) {
-            mkdir($directorydirectory, 0755, true);
+        $directory = dirname($this->filePath);
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
         }
         file_put_contents($this->filePath, json_encode($credentials, JSON_PRETTY_PRINT), LOCK_EX);
     }
