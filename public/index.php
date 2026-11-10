@@ -6,6 +6,7 @@ require_once __DIR__ . '/../src/Autoloader.php';
 
 use App\Config;
 use App\Controllers\AttachmentController;
+use App\Controllers\AuthController;
 use App\Controllers\CredentialsController;
 use App\Controllers\NovinkyController;
 use App\Controllers\ZvirataController;
@@ -42,32 +43,84 @@ set_exception_handler(function (Throwable $e): void {
 
 // Front Controller / Router
 $router = new Router();
+$auth = new AuthController();
 $novinky = new NovinkyController();
 $zvirata = new ZvirataController();
 $credentials = new CredentialsController();
 $attachments = new AttachmentController();
 
-// --- Novinky Routes (MySQL) ---
-// TODO: apply auth middleware to POST/PUT/DELETE
-$router->add('GET',    '/api/novinky',       [$novinky, 'index']);
-$router->add('GET',    '/api/novinky/{uid}', [$novinky, 'show']);
-$router->add('POST',   '/api/novinky',       [$novinky, 'store']);
-$router->add('PUT',    '/api/novinky/{uid}', [$novinky, 'update']);
-$router->add('DELETE', '/api/novinky/{uid}', [$novinky, 'destroy']);
+// ==========================================
+// 1. Authentication Routes (Public)
+// ==========================================
+$router->add('POST', '/api/auth/login',  [$auth, 'login']);
+$router->add('POST', '/api/auth/logout', [$auth, 'logout']);
 
-// --- Zvířata Routes (MySQL) ---
-// TODO: apply auth middleware to POST/PUT/DELETE
-$router->add('GET',    '/api/zvirata',       [$zvirata, 'index']);
-$router->add('GET',    '/api/zvirata/{uid}', [$zvirata, 'show']);
-$router->add('POST',   '/api/zvirata',       [$zvirata, 'store']);
-$router->add('PUT',    '/api/zvirata/{uid}', [$zvirata, 'update']);
-$router->add('DELETE', '/api/zvirata/{uid}', [$zvirata, 'destroy']);
+// ==========================================
+// 2. Public Read Endpoints (GET is open)
+// ==========================================
+$router->add('GET', '/api/novinky',             [$novinky, 'index']);
+$router->add('GET', '/api/novinky/{uid}',        [$novinky, 'show']);
 
-// --- Credentials / Users Routes (JSON Auth store in data/) ---
-$router->add('GET',    '/api/users',        [$credentials, 'index']);
-$router->add('POST',   '/api/users',        [$credentials, 'store']);
-$router->add('PUT',    '/api/users/{user}', [$credentials, 'update']);
-$router->add('DELETE', '/api/users/{user}', [$credentials, 'destroy']);
+$router->add('GET', '/api/zvirata',             [$zvirata, 'index']);
+$router->add('GET', '/api/zvirata/{uid}',       [$zvirata, 'show']);
+
+$router->add('GET', '/api/attachments/{filename}', [$attachments, 'serve']);
+
+// ==========================================
+// 3. Protected Write Endpoints (Require Bearer Token)
+// ==========================================
+
+// Novinky (Protected)
+$router->add('POST', '/api/novinky', function() use ($novinky) {
+    AuthController::requireAuth();
+    $novinky->store();
+});
+$router->add('PUT', '/api/novinky/{uid}', function(string $uid) use ($novinky) {
+    AuthController::requireAuth();
+    $novinky->update($uid);
+});
+$router->add('DELETE', '/api/novinky/{uid}', function(string $uid) use ($novinky) {
+    AuthController::requireAuth();
+    $novinky->destroy($uid);
+});
+
+// Zvířata (Protected)
+$router->add('POST', '/api/zvirata', function() use ($zvirata) {
+    AuthController::requireAuth();
+    $zvirata->store();
+});
+$router->add('PUT', '/api/zvirata/{uid}', function(string $uid) use ($zvirata) {
+    AuthController::requireAuth();
+    $zvirata->update($uid);
+});
+$router->add('DELETE', '/api/zvirata/{uid}', function(string $uid) use ($zvirata) {
+    AuthController::requireAuth();
+    $zvirata->destroy($uid);
+});
+
+// Attachments (Protected upload)
+$router->add('POST', '/api/attachments', function() use ($attachments) {
+    AuthController::requireAuth();
+    $attachments->upload();
+});
+
+// Users / Credentials (Protected)
+$router->add('GET', '/api/users', function() use ($credentials) {
+    AuthController::requireAuth();
+    $credentials->index();
+});
+$router->add('POST', '/api/users', function() use ($credentials) {
+    AuthController::requireAuth();
+    $credentials->store();
+});
+$router->add('PUT', '/api/users/{user}', function(string $user) use ($credentials) {
+    AuthController::requireAuth();
+    $credentials->update($user);
+});
+$router->add('DELETE', '/api/users/{user}', function(string $user) use ($credentials) {
+    AuthController::requireAuth();
+    $credentials->destroy($user);
+});
 
 // --- Attachments Routes (Stored in data/attachments/) ---
 $router->add('POST',   '/api/attachments',            [$attachments, 'upload']);

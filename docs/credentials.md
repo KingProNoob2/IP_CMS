@@ -1,37 +1,94 @@
-# Credentials & Security Guide
+# Credentials & Authentication Guide
 
 ## 1. Storage Location & Git Ignore
 
-- All user data and credentials are kept in the dedicated `data/` directory:
-  - `data/credentials.json` — User credentials store.
-  - `data/attachments/` — Uploaded user files and media.
-- The root `.gitignore` file ignores `data/` so sensitive user data and uploaded assets are never committed to version control.
-- Inside `data/`, a `.gitignore` preserves directory structure in git without committing contents:
-  ```gitignore
-  *
-  !.gitignore
-  ```
+All user data and authentication tokens are kept in the `data/` directory:
+- `data/credentials.json` — User accounts and password hashes.
+- `data/tokens.json` — Active Bearer tokens.
+- `data/attachments/` — Uploaded user files and media.
+
+The entire `data/` directory is git-ignored, ensuring private data is never committed.
 
 ---
 
 ## 2. Password Hashing
 
-Passwords are never stored in plaintext. They are hashed using PHP's native `password_hash()` with the `PASSWORD_DEFAULT` algorithm (Bcrypt / Argon2 depending on PHP runtime).
+Passwords are never stored in plaintext. They are hashed using PHP's native `password_hash()` with the `PASSWORD_DEFAULT` algorithm:
 
 ```php
-// Hashing on write
+// Hashing on write (POST /api/users)
 $hash = password_hash($password, PASSWORD_DEFAULT);
 
-// Verifying on login
-if (password_verify($inputPassword, $storedHash)) {
-    // Authenticated
+// Verifying on login (POST /api/auth/login)
+if (password_verify($inputPassword, $hash)) {
+    // Correct password
 }
 ```
 
 ---
 
-## 3. Web Server Access Protection
+## 3. How Bearer Authentication Works
 
-When the web server document root is set to `public/` (e.g. `php -S localhost:8000 -t public`), `data/` sits outside the document root and cannot be downloaded directly via HTTP.
+The API uses **stateless Bearer Tokens** to protect write operations (`POST`, `PUT`, `DELETE`), while keeping public reads (`GET`) open for visitors.
 
-Uploaded attachments in `data/attachments/` are served securely through `GET /api/attachments/{filename}` by `App\Controllers\AttachmentController`, which validates filenames against directory traversal (`basename`) and sets proper MIME headers.
+### Step 1: User Login
+Send your username and password to `/api/auth/login`:
+
+```bash
+curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "password123"}'
+```
+
+**Response: `200 OK`**
+```json
+{
+  "message": "Login successful",
+  "token": "4f9d023a8bc77e12...",
+  "user": "admin"
+}
+```
+
+### Step 2: Make Authenticated Requests
+Include the token in the `Authorization` header:
+
+```bash
+curl -X POST http://localhost:8000/api/novinky \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer 4f9d023a8bc77e12..." \
+  -d '{
+    "Title": "Nová zpráva",
+    "Subtitle": "Podtitul",
+    "Content": "Obsah..."
+  }'
+```
+
+If the header is missing or the token is invalid, the API returns **`401 Unauthorized`**:
+```json
+{
+  "error": "unauthorized",
+  "message": "Missing Authorization header. Please pass \"Authorization: Bearer <token>\"."
+}
+```
+
+### Step 3: Logout
+Invalidates the current Bearer token:
+
+```bash
+curl -X POST http://localhost:8000/api/auth/logout \
+  -H "Authorization: Bearer 4f9d023a8bc77e12..."
+```
+
+---
+
+## 4. Protected vs Public Endpoints
+
+| Endpoint | Method | Access |
+|---|---|---|
+| `GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{file}` | `GET` | **Public** (Anyone can view) |
+| `POST /api/auth/login` | `POST` | **Public** (Login to get token) |
+| `POST /api/auth/logout` | `POST` | **Public / Optional Token** |
+| `POST`, `PUT`, `DELETE` on `/api/novinky/*` | `POST/PUT/DELETE` | **Protected (Bearer Token Required)** |
+| `POST`, `PUT`, `DELETE` on `/api/zvirata/*` | `POST/PUT/DELETE` | **Protected (Bearer Token Required)** |
+| `POST /api/attachments` | `POST` | **Protected (Bearer Token Required)** |
+| `/api/users/*` | All methods | **Protected (Bearer Token Required)** |
