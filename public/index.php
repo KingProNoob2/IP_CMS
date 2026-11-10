@@ -58,11 +58,11 @@ $router->add('POST', '/api/auth/logout', [$auth, 'logout']);
 // ==========================================
 // 2. Public Read Endpoints (GET is open)
 // ==========================================
-$router->add('GET', '/api/novinky',             [$novinky, 'index']);
-$router->add('GET', '/api/novinky/{uid}',        [$novinky, 'show']);
+$router->add('GET', '/api/novinky',                [$novinky, 'index']);
+$router->add('GET', '/api/novinky/{uid}',           [$novinky, 'show']);
 
-$router->add('GET', '/api/zvirata',             [$zvirata, 'index']);
-$router->add('GET', '/api/zvirata/{uid}',       [$zvirata, 'show']);
+$router->add('GET', '/api/zvirata',                [$zvirata, 'index']);
+$router->add('GET', '/api/zvirata/{uid}',          [$zvirata, 'show']);
 
 $router->add('GET', '/api/attachments/{filename}', [$attachments, 'serve']);
 
@@ -121,10 +121,6 @@ $router->add('DELETE', '/api/users/{user}', function(string $user) use ($credent
     AuthController::requireAuth();
     $credentials->destroy($user);
 });
-
-// --- Attachments Routes (Stored in data/attachments/) ---
-$router->add('POST',   '/api/attachments',            [$attachments, 'upload']);
-$router->add('GET',    '/api/attachments/{filename}', [$attachments, 'serve']);
 
 // Dispatch request
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

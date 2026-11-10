@@ -105,12 +105,18 @@ class AttachmentController {
             ]);
         }
 
-        // Detect MIME type and send appropriate headers
+        // Detect MIME type and send appropriate security headers
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($filePath) ?: 'application/octet-stream';
 
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($filePath));
+        // Security headers: Prevent MIME confusion and force safe handling of attachments
+        header('X-Content-Type-Options: nosniff');
+        if ($mime === 'text/plain') {
+            header('Content-Disposition: attachment; filename="' . $cleanName . '"');
+        }
+
         readfile($filePath);
         exit;
     }
