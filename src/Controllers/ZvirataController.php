@@ -10,12 +10,19 @@ class ZvirataController {
     private ZvirataRepository $repository;
     private Validator $validator;
 
+    /**
+     * @param ZvirataRepository|null $repo
+     * @param Validator|null $validator
+     */
     public function __construct(?ZvirataRepository $repo = null, ?Validator $validator = null) {
         $this->repository = $repo ?? new ZvirataRepository();
         $this->validator = $validator ?? new Validator();
     }
 
-    // GET /api/zvirata
+    /**
+     * GET /api/zvirata
+     * @return void
+     */
     public function index(): void {
         $stav = $_GET['stav'] ?? null;
         $sort = $_GET['sort'] ?? null;
@@ -25,7 +32,11 @@ class ZvirataController {
         $this->jsonResponse(200, $items);
     }
 
-    // GET /api/zvirata/{uid}
+    /**
+     * GET /api/zvirata/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function show(string $uid): void {
         $item = $this->repository->findByUid($uid);
         if (!$item) {
@@ -34,7 +45,10 @@ class ZvirataController {
         $this->jsonResponse(200, $item);
     }
 
-    // POST /api/zvirata
+    /**
+     * POST /api/zvirata
+     * @return void
+     */
     public function store(): void {
         $body = $this->getJsonBody();
 
@@ -62,7 +76,11 @@ class ZvirataController {
         $this->jsonResponse(201, $record);
     }
 
-    // PUT /api/zvirata/{uid}
+    /**
+     * PUT /api/zvirata/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function update(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
@@ -89,7 +107,11 @@ class ZvirataController {
         $this->jsonResponse(200, $updated);
     }
 
-    // DELETE /api/zvirata/{uid}
+    /**
+     * DELETE /api/zvirata/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function destroy(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
@@ -101,6 +123,9 @@ class ZvirataController {
         exit;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function getJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
@@ -115,6 +140,11 @@ class ZvirataController {
         return $data;
     }
 
+    /**
+     * @param int $status
+     * @param mixed $data
+     * @return void
+     */
     private function jsonResponse(int $status, mixed $data): void {
         http_response_code($status);
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

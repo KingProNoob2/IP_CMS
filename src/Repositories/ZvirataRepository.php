@@ -12,10 +12,19 @@ class ZvirataRepository {
     private const ALLOWED_SORT = ['price', 'datum_pridani'];
     private const ALLOWED_ORDER = ['ASC', 'DESC'];
 
+    /**
+     * @param PDO|null $db
+     */
     public function __construct(?PDO $db = null) {
         $this->db = $db ?? Database::getConnection();
     }
 
+    /**
+     * @param string|null $stav
+     * @param string|null $sort
+     * @param string|null $order
+     * @return array<int, array<string, mixed>>
+     */
     public function findAll(?string $stav = null, ?string $sort = null, ?string $order = null): array {
         $sql = "SELECT * FROM `zvirata`";
         $params = [];
@@ -45,6 +54,10 @@ class ZvirataRepository {
         return array_map([$this, 'formatRow'], $rows);
     }
 
+    /**
+     * @param string $uid
+     * @return array<string, mixed>|null
+     */
     public function findByUid(string $uid): ?array {
         $stmt = $this->db->prepare("SELECT * FROM `zvirata` WHERE `uid` = :uid LIMIT 1");
         $stmt->execute(['uid' => $uid]);
@@ -52,7 +65,11 @@ class ZvirataRepository {
         return $row ? $this->formatRow($row) : null;
     }
 
-    public function create(array $data): array {
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
+    public function create(array $data): ?array {
         $sql = "INSERT INTO `zvirata` (`uid`, `name`, `content`, `price`, `image`, `datum_pridani`, `stav`)
                 VALUES (:uid, :name, :content, :price, :image, :datum_pridani, :stav)";
 
@@ -70,6 +87,11 @@ class ZvirataRepository {
         return $this->findByUid($data['uid']);
     }
 
+    /**
+     * @param string $uid
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
     public function update(string $uid, array $data): ?array {
         if (!$this->findByUid($uid)) {
             return null;
@@ -96,12 +118,20 @@ class ZvirataRepository {
         return $this->findByUid($uid);
     }
 
+    /**
+     * @param string $uid
+     * @return bool
+     */
     public function delete(string $uid): bool {
         $stmt = $this->db->prepare("DELETE FROM `zvirata` WHERE `uid` = :uid");
         $stmt->execute(['uid' => $uid]);
         return $stmt->rowCount() > 0;
     }
 
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
     private function formatRow(array $row): array {
         return [
             'uid'           => $row['uid'],

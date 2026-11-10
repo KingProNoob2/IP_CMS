@@ -3,8 +3,16 @@
 namespace App;
 
 class Validator {
+    /**
+     * @var array<string, string>
+     */
     private array $errors = [];
 
+    /**
+     * @param array<string, mixed> $data
+     * @param bool $isUpdate
+     * @return bool
+     */
     public function validateNovinky(array $data, bool $isUpdate = false): bool {
         $this->errors = [];
 
@@ -41,6 +49,11 @@ class Validator {
         return empty($this->errors);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @param bool $isUpdate
+     * @return bool
+     */
     public function validateZvirata(array $data, bool $isUpdate = false): bool {
         $this->errors = [];
 
@@ -77,6 +90,9 @@ class Validator {
         return empty($this->errors);
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function getErrors(): array {
         return $this->errors;
     }

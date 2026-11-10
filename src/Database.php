@@ -10,6 +10,7 @@ class Database {
 
     /**
      * Get the PDO connection singleton, configured strictly for MySQL.
+     * @return PDO
      */
     public static function getConnection(): PDO {
         if (self::$instance !== null) {
@@ -42,6 +43,7 @@ class Database {
 
     /**
      * Reset connection (helpful for migrations or tests).
+     * @return void
      */
     public static function reset(): void {
         self::$instance = null;

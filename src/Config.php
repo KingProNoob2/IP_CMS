@@ -3,9 +3,16 @@
 namespace App;
 
 class Config {
+    /**
+     * @var array<string, string>
+     */
     private static array $vars = [];
     private static bool $loaded = false;
 
+    /**
+     * @param string|null $path
+     * @return void
+     */
     public static function load(?string $path = null): void {
         if (self::$loaded) {
             return;
@@ -39,6 +46,11 @@ class Config {
         self::$loaded = true;
     }
 
+    /**
+     * @param string $key
+     * @param mixed $default
+     * @return mixed
+     */
     public static function get(string $key, mixed $default = null): mixed {
         self::load();
         return self::$vars[$key] ?? getenv($key) ?: $default;

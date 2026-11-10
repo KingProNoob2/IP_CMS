@@ -3,8 +3,17 @@
 namespace App;
 
 class Router {
+    /**
+     * @var array<int, array{method: string, pattern: string, handler: callable}>
+     */
     private array $routes = [];
 
+    /**
+     * @param string $method
+     * @param string $pattern
+     * @param callable $handler
+     * @return void
+     */
     public function add(string $method, string $pattern, callable $handler): void {
         $this->routes[] = [
             'method'  => strtoupper($method),
@@ -13,6 +22,11 @@ class Router {
         ];
     }
 
+    /**
+     * @param string $method
+     * @param string $uri
+     * @return void
+     */
     public function dispatch(string $method, string $uri): void {
         $path = parse_url($uri, PHP_URL_PATH);
         $method = strtoupper($method);
@@ -49,6 +63,11 @@ class Router {
         $this->respondJson(404, ['error' => 'not_found', 'message' => "Route {$path} not found"]);
     }
 
+    /**
+     * @param int $status
+     * @param array<string, mixed> $data
+     * @return void
+     */
     private function respondJson(int $status, array $data): void {
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');

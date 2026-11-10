@@ -7,11 +7,17 @@ use App\Repositories\CredentialsRepository;
 class CredentialsController {
     private CredentialsRepository $repo;
 
+    /**
+     * @param CredentialsRepository|null $repo
+     */
     public function __construct(?CredentialsRepository $repo = null) {
         $this->repo = $repo ?? new CredentialsRepository();
     }
 
-    // GET /api/users or /api/users?user=xyz
+    /**
+     * GET /api/users or /api/users?user=xyz
+     * @return void
+     */
     public function index(): void {
         $username = $_GET['user'] ?? null;
         if ($username !== null) {
@@ -26,7 +32,10 @@ class CredentialsController {
         $this->jsonResponse(200, ['users' => array_keys($all)]);
     }
 
-    // POST /api/users
+    /**
+     * POST /api/users
+     * @return void
+     */
     public function store(): void {
         $body = $this->getJsonBody();
 
@@ -42,7 +51,11 @@ class CredentialsController {
         $this->jsonResponse(201, ['message' => 'User created', 'user' => $body['username']]);
     }
 
-    // PUT /api/users/{user}
+    /**
+     * PUT /api/users/{user}
+     * @param string $username
+     * @return void
+     */
     public function update(string $username): void {
         $body = $this->getJsonBody();
 
@@ -58,7 +71,11 @@ class CredentialsController {
         $this->jsonResponse(200, ['message' => 'Password updated', 'user' => $username]);
     }
 
-    // DELETE /api/users/{user}
+    /**
+     * DELETE /api/users/{user}
+     * @param string $username
+     * @return void
+     */
     public function destroy(string $username): void {
         if (!$this->repo->delete($username)) {
             $this->jsonResponse(404, ['error' => 'not_found', 'message' => 'User not found']);
@@ -66,6 +83,9 @@ class CredentialsController {
         $this->jsonResponse(200, ['message' => 'User deleted', 'user' => $username]);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function getJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
@@ -80,6 +100,11 @@ class CredentialsController {
         return $data;
     }
 
+    /**
+     * @param int $status
+     * @param mixed $data
+     * @return void
+     */
     private function jsonResponse(int $status, mixed $data): void {
         http_response_code($status);
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

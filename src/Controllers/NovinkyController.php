@@ -10,18 +10,29 @@ class NovinkyController {
     private NovinkyRepository $repository;
     private Validator $validator;
 
+    /**
+     * @param NovinkyRepository|null $repo
+     * @param Validator|null $validator
+     */
     public function __construct(?NovinkyRepository $repo = null, ?Validator $validator = null) {
         $this->repository = $repo ?? new NovinkyRepository();
         $this->validator = $validator ?? new Validator();
     }
 
-    // GET /api/novinky
+    /**
+     * GET /api/novinky
+     * @return void
+     */
     public function index(): void {
         $items = $this->repository->findAll();
         $this->jsonResponse(200, $items);
     }
 
-    // GET /api/novinky/{uid}
+    /**
+     * GET /api/novinky/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function show(string $uid): void {
         $item = $this->repository->findByUid($uid);
         if (!$item) {
@@ -30,7 +41,10 @@ class NovinkyController {
         $this->jsonResponse(200, $item);
     }
 
-    // POST /api/novinky
+    /**
+     * POST /api/novinky
+     * @return void
+     */
     public function store(): void {
         $body = $this->getJsonBody();
 
@@ -57,7 +71,11 @@ class NovinkyController {
         $this->jsonResponse(201, $record);
     }
 
-    // PUT /api/novinky/{uid}
+    /**
+     * PUT /api/novinky/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function update(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
@@ -85,7 +103,11 @@ class NovinkyController {
         $this->jsonResponse(200, $updated);
     }
 
-    // DELETE /api/novinky/{uid}
+    /**
+     * DELETE /api/novinky/{uid}
+     * @param string $uid
+     * @return void
+     */
     public function destroy(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
@@ -97,6 +119,9 @@ class NovinkyController {
         exit;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function getJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
@@ -111,6 +136,11 @@ class NovinkyController {
         return $data;
     }
 
+    /**
+     * @param int $status
+     * @param mixed $data
+     * @return void
+     */
     private function jsonResponse(int $status, mixed $data): void {
         http_response_code($status);
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

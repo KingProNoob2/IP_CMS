@@ -8,16 +8,26 @@ use PDO;
 class NovinkyRepository {
     private PDO $db;
 
+    /**
+     * @param PDO|null $db
+     */
     public function __construct(?PDO $db = null) {
         $this->db = $db ?? Database::getConnection();
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function findAll(): array {
         $stmt = $this->db->query("SELECT * FROM `novinky` ORDER BY `timestamp` DESC");
         $rows = $stmt->fetchAll();
         return array_map([$this, 'formatRow'], $rows);
     }
 
+    /**
+     * @param string $uid
+     * @return array<string, mixed>|null
+     */
     public function findByUid(string $uid): ?array {
         $stmt = $this->db->prepare("SELECT * FROM `novinky` WHERE `uid` = :uid LIMIT 1");
         $stmt->execute(['uid' => $uid]);
@@ -25,7 +35,11 @@ class NovinkyRepository {
         return $row ? $this->formatRow($row) : null;
     }
 
-    public function create(array $data): array {
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
+    public function create(array $data): ?array {
         $sql = "INSERT INTO `novinky` (`uid`, `title`, `subtitle`, `content`, `prilohy`, `timestamp`)
                 VALUES (:uid, :title, :subtitle, :content, :prilohy, :timestamp)";
 
@@ -42,6 +56,11 @@ class NovinkyRepository {
         return $this->findByUid($data['uid']);
     }
 
+    /**
+     * @param string $uid
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
     public function update(string $uid, array $data): ?array {
         if (!$this->findByUid($uid)) {
             return null;
@@ -66,12 +85,20 @@ class NovinkyRepository {
         return $this->findByUid($uid);
     }
 
+    /**
+     * @param string $uid
+     * @return bool
+     */
     public function delete(string $uid): bool {
         $stmt = $this->db->prepare("DELETE FROM `novinky` WHERE `uid` = :uid");
         $stmt->execute(['uid' => $uid]);
         return $stmt->rowCount() > 0;
     }
 
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
     private function formatRow(array $row): array {
         return [
             'uid'       => $row['uid'],
