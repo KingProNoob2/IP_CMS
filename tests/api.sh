@@ -12,11 +12,11 @@ assert_eq() {
   local actual="$2"
   local msg="$3"
   if [ "$expected" != "$actual" ]; then
-    echo "❌ FAIL: $msg (Expected: '$expected', Got: '$actual')"
+    echo "[FAIL] $msg (Expected: '$expected', Got: '$actual')"
     fail_count=$((fail_count + 1))
     exit 1
   else
-    echo "✅ PASS: $msg"
+    echo "[PASS] $msg"
     pass_count=$((pass_count + 1))
   fi
 }
@@ -46,10 +46,10 @@ assert_eq "200" "$STATUS" "POST /api/auth/login should return 200"
 
 TOKEN=$(php -r '$data = json_decode(file_get_contents("/tmp/login.json"), true); echo $data["token"] ?? "";')
 if [ -z "$TOKEN" ]; then
-  echo "❌ FAIL: Failed to extract Bearer token from login response"
+  echo "[FAIL] Failed to extract Bearer token from login response"
   exit 1
 fi
-echo "✅ Authenticated! Bearer token: ${TOKEN:0:16}..."
+echo "[PASS] Authenticated! Bearer token: ${TOKEN:0:16}..."
 AUTH_HEADER="Authorization: Bearer $TOKEN"
 
 # 1. Novinky: Validation error (missing fields) -> 422
@@ -79,8 +79,8 @@ echo "Created Novinka UID: $NOVINKA_UID"
 echo -e "\n--- Test 3: Novinky List (200 - Public) ---"
 STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" "$BASE_URL/api/novinky")
 assert_eq "200" "$STATUS" "GET /api/novinky should return 200"
-grep -q "$NOVINKA_UID" /tmp/resp.json || { echo "❌ Novinka UID not in list"; exit 1; }
-echo "✅ PASS: Newly created Novinka present in list"
+grep -q "$NOVINKA_UID" /tmp/resp.json || { echo "[FAIL] Novinka UID not in list"; exit 1; }
+echo "[PASS] Newly created Novinka present in list"
 
 # 4. Novinky: GET single -> 200 (Public)
 echo -e "\n--- Test 4: Novinky Get Single (200 - Public) ---"
@@ -99,8 +99,8 @@ STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" -X PUT "$BASE_URL/api/novin
     "Přílohy": []
   }')
 assert_eq "200" "$STATUS" "PUT /api/novinky/$NOVINKA_UID should return 200"
-grep -q "Aktualizovaný titulek" /tmp/resp.json || { echo "❌ Novinka title not updated"; exit 1; }
-echo "✅ PASS: Novinka updated successfully"
+grep -q "Aktualizovaný titulek" /tmp/resp.json || { echo "[FAIL] Novinka title not updated"; exit 1; }
+echo "[PASS] Novinka updated successfully"
 
 # 6. Novinky: DELETE -> 204 (Protected)
 echo -e "\n--- Test 6: Novinky Delete (204 - Protected) ---"
@@ -141,8 +141,8 @@ echo "Created Zvire UID: $ZVIRE_UID"
 echo -e "\n--- Test 10: Zvířata Filter & Sort (200 - Public) ---"
 STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" "$BASE_URL/api/zvirata?stav=available&sort=price&order=asc")
 assert_eq "200" "$STATUS" "GET /api/zvirata?stav=available&sort=price&order=asc should return 200"
-grep -q "$ZVIRE_UID" /tmp/resp.json || { echo "❌ Filtered Zvire UID not in list"; exit 1; }
-echo "✅ PASS: Filter and sort works"
+grep -q "$ZVIRE_UID" /tmp/resp.json || { echo "[FAIL] Filtered Zvire UID not in list"; exit 1; }
+echo "[PASS] Filter and sort works"
 
 # 11. Zvířata: PUT update -> 200 (Protected)
 echo -e "\n--- Test 11: Zvířata Update (200 - Protected) ---"
@@ -157,8 +157,8 @@ STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" -X PUT "$BASE_URL/api/zvira
     "Stav": "reserved"
   }')
 assert_eq "200" "$STATUS" "PUT /api/zvirata/$ZVIRE_UID should return 200"
-grep -q "reserved" /tmp/resp.json || { echo "❌ Zvire stav not updated to reserved"; exit 1; }
-echo "✅ PASS: Zvire updated successfully"
+grep -q "reserved" /tmp/resp.json || { echo "[FAIL] Zvire stav not updated to reserved"; exit 1; }
+echo "[PASS] Zvire updated successfully"
 
 # 12. Zvířata: DELETE -> 204 (Protected)
 echo -e "\n--- Test 12: Zvířata Delete (204 - Protected) ---"
@@ -172,5 +172,5 @@ STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/zvirata/$ZVIRE_UI
 assert_eq "404" "$STATUS" "GET /api/zvirata/$ZVIRE_UID after delete should return 404"
 
 echo -e "\n======================================"
-echo "🎉 ALL TESTS PASSED! ($pass_count passed, $fail_count failed)"
+echo "ALL TESTS PASSED! ($pass_count passed, $fail_count failed)"
 echo "======================================"
