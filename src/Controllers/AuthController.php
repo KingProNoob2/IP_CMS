@@ -5,14 +5,15 @@ namespace App\Controllers;
 use App\Repositories\CredentialsRepository;
 use App\Repositories\TokenRepository;
 
+/**
+ * AuthController
+ * 
+ * Handles user login, logout, and token authorization check.
+ */
 class AuthController {
     private CredentialsRepository $credentialsRepo;
     private TokenRepository $tokenRepo;
 
-    /**
-     * @param CredentialsRepository|null $credentialsRepo
-     * @param TokenRepository|null $tokenRepo
-     */
     public function __construct(
         ?CredentialsRepository $credentialsRepo = null,
         ?TokenRepository $tokenRepo = null
@@ -23,41 +24,40 @@ class AuthController {
 
     /**
      * POST /api/auth/login
-     * Checks username and password, generates a Bearer token if valid.
-     * @return void
+     * Verifies username/password and issues a 64-char Bearer token.
      */
     public function login(): void {
-        $body = $this->getJsonBody();
+        $body = $this->readJsonBody();
 
-        $username = $body['username'] ?? '';
-        $password = $body['password'] ?? '';
+        $username = trim($body['username'] ?? '');
+        $password = trim($body['password'] ?? '');
 
         if ($username === '' || $password === '') {
-            $this->jsonResponse(400, [
+            $this->sendJson(400, [
                 'error'   => 'bad_request',
                 'message' => 'Please provide both username and password.'
             ]);
         }
 
         // 1. Look up user hash in data/credentials.json
-        $hashedPassword = $this->credentialsRepo->findByUsername($username);
+        $hash = $this->credentialsRepo->findByUsername($username);
 
-        // 2. Verify password
-        if (!$hashedPassword || !password_verify($password, $hashedPassword)) {
-            $this->jsonResponse(401, [
+        // 2. Verify password with password_verify()
+        if (!$hash || !password_verify($password, $hash)) {
+            $this->sendJson(401, [
                 'error'   => 'unauthorized',
                 'message' => 'Invalid username or password.'
             ]);
         }
 
-        // 3. Generate a secure random Bearer token (64 characters hex)
+        // 3. Generate a safe random token (64 hex characters)
         $token = bin2hex(random_bytes(32));
 
         // 4. Save token to data/tokens.json
         $this->tokenRepo->saveToken($token, $username);
 
-        // 5. Return token to client
-        $this->jsonResponse(200, [
+        // 5. Return token to the client
+        $this->sendJson(200, [
             'message' => 'Login successful',
             'token'   => $token,
             'user'    => $username,
@@ -66,8 +66,7 @@ class AuthController {
 
     /**
      * POST /api/auth/logout
-     * Invalidates the sent Bearer token.
-     * @return void
+     * Deletes the active Bearer token.
      */
     public function logout(): void {
         $token = self::getBearerToken();
@@ -75,15 +74,15 @@ class AuthController {
             $this->tokenRepo->removeToken($token);
         }
 
-        $this->jsonResponse(200, [
+        $this->sendJson(200, [
             'message' => 'Logged out successfully.'
         ]);
     }
 
     /**
-     * Helper to read the Bearer token from HTTP headers.
-     * Looks in $_SERVER['HTTP_AUTHORIZATION'] or getallheaders().
-     * @return string|null
+     * Reads the Bearer token from the "Authorization" HTTP header.
+     * 
+     * @return string|null The token string or null if not provided
      */
     public static function getBearerToken(): ?string {
         $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
@@ -93,7 +92,7 @@ class AuthController {
             $header = $headers['Authorization'] ?? ($headers['authorization'] ?? '');
         }
 
-        // Expects: "Bearer <token>"
+        // Header format: "Bearer <token>"
         if (preg_match('/Bearer\s+(\S+)/i', $header, $matches)) {
             return $matches[1];
         }
@@ -102,9 +101,10 @@ class AuthController {
     }
 
     /**
-     * Middleware check: call this before protected actions.
-     * If the token is missing or invalid, halts execution with 401 Unauthorized.
-     * @return string Logged-in username
+     * Middleware helper: Call this before protected routes.
+     * If the token is missing or expired, halts with 401 Unauthorized.
+     * 
+     * @return string The logged-in username
      */
     public static function requireAuth(): string {
         $token = self::getBearerToken();
@@ -136,28 +136,32 @@ class AuthController {
     }
 
     /**
+     * Reads JSON request body.
+     * 
      * @return array<string, mixed>
      */
-    private function getJsonBody(): array {
+    private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
         }
 
         return $data;
     }
 
     /**
+     * Sends a JSON response and exits.
+     * 
      * @param int $status
      * @param array<string, mixed> $data
      * @return void
      */
-    private function jsonResponse(int $status, array $data): void {
+    private function sendJson(int $status, array $data): void {
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

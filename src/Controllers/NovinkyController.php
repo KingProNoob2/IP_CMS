@@ -6,6 +6,17 @@ use App\Repositories\NovinkyRepository;
 use App\Utils\Uuid;
 use App\Validator;
 
+/**
+ * NovinkyController
+ * 
+ * Handles HTTP requests for news (novinky).
+ * Methods:
+ * - index()   -> GET /api/novinky
+ * - show()    -> GET /api/novinky/{uid}
+ * - store()   -> POST /api/novinky
+ * - update()  -> PUT /api/novinky/{uid}
+ * - destroy() -> DELETE /api/novinky/{uid}
+ */
 class NovinkyController {
     private NovinkyRepository $repository;
     private Validator $validator;
@@ -21,44 +32,53 @@ class NovinkyController {
 
     /**
      * GET /api/novinky
+     * Lists all news.
+     * 
      * @return void
      */
     public function index(): void {
-        $items = $this->repository->findAll();
-        $this->jsonResponse(200, $items);
+        $articles = $this->repository->findAll();
+        $this->sendJson(200, $articles);
     }
 
     /**
      * GET /api/novinky/{uid}
+     * Shows a single article by UID.
+     * 
      * @param string $uid
      * @return void
      */
     public function show(string $uid): void {
-        $item = $this->repository->findByUid($uid);
-        if (!$item) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Novinka with UID '{$uid}' not found."]);
+        $article = $this->repository->findByUid($uid);
+        if (!$article) {
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Article '{$uid}' not found."]);
         }
-        $this->jsonResponse(200, $item);
+        $this->sendJson(200, $article);
     }
 
     /**
      * POST /api/novinky
+     * Creates a new news article.
+     * 
      * @return void
      */
     public function store(): void {
-        $body = $this->getJsonBody();
+        $body = $this->readJsonBody();
 
+        // 1. Validate inputs
         if (!$this->validator->validateNovinky($body, false)) {
-            $this->jsonResponse(422, [
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
                 'details' => $this->validator->getErrors()
             ]);
         }
 
+        // 2. Generate UUID and timestamp on the server
         $uid = Uuid::v4();
         $timestamp = gmdate('Y-m-d H:i:s');
 
-        $record = $this->repository->create([
+        // 3. Save to database
+        $created = $this->repository->create([
             'uid'       => $uid,
             'title'     => trim($body['Title']),
             'subtitle'  => trim($body['Subtitle']),
@@ -68,24 +88,26 @@ class NovinkyController {
         ]);
 
         header("Location: /api/novinky/{$uid}");
-        $this->jsonResponse(201, $record);
+        $this->sendJson(201, $created);
     }
 
     /**
      * PUT /api/novinky/{uid}
+     * Updates an existing news article.
+     * 
      * @param string $uid
      * @return void
      */
     public function update(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Novinka with UID '{$uid}' not found."]);
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Article '{$uid}' not found."]);
         }
 
-        $body = $this->getJsonBody();
+        $body = $this->readJsonBody();
 
         if (!$this->validator->validateNovinky($body, true)) {
-            $this->jsonResponse(422, [
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
                 'details' => $this->validator->getErrors()
             ]);
@@ -100,18 +122,20 @@ class NovinkyController {
                 : ($body['prilohy'] ?? $existing['prilohy']),
         ]);
 
-        $this->jsonResponse(200, $updated);
+        $this->sendJson(200, $updated);
     }
 
     /**
      * DELETE /api/novinky/{uid}
+     * Deletes a news article.
+     * 
      * @param string $uid
      * @return void
      */
     public function destroy(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Novinka with UID '{$uid}' not found."]);
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Article '{$uid}' not found."]);
         }
 
         $this->repository->delete($uid);
@@ -120,29 +144,34 @@ class NovinkyController {
     }
 
     /**
+     * Reads and parses raw JSON from the HTTP request body.
+     * 
      * @return array<string, mixed>
      */
-    private function getJsonBody(): array {
+    private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
         }
 
         return $data;
     }
 
     /**
-     * @param int $status
-     * @param mixed $data
+     * Sends a JSON HTTP response and terminates the script.
+     * 
+     * @param int $status HTTP status code
+     * @param mixed $data Data to encode as JSON
      * @return void
      */
-    private function jsonResponse(int $status, mixed $data): void {
+    private function sendJson(int $status, mixed $data): void {
         http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;
     }

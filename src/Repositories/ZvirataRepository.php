@@ -5,67 +5,91 @@ namespace App\Repositories;
 use App\Database;
 use PDO;
 
+/**
+ * ZvirataRepository
+ * 
+ * Handles reading from and writing to the `zvirata` MySQL table.
+ * Supports filtering by status and sorting by price or date.
+ */
 class ZvirataRepository {
     private PDO $db;
 
-    private const ALLOWED_STAV = ['available', 'reserved', 'sold'];
-    private const ALLOWED_SORT = ['price', 'datum_pridani'];
-    private const ALLOWED_ORDER = ['ASC', 'DESC'];
+    // Strict whitelists: never allow arbitrary user strings in SQL ORDER BY
+    private const ALLOWED_STATUSES = ['available', 'reserved', 'sold'];
+    private const ALLOWED_SORT_COLUMNS = ['price', 'datum_pridani'];
+    private const ALLOWED_DIRECTIONS = ['ASC', 'DESC'];
 
     /**
-     * @param PDO|null $db
+     * @param PDO|null $db Optional database connection
      */
     public function __construct(?PDO $db = null) {
         $this->db = $db ?? Database::getConnection();
     }
 
     /**
-     * @param string|null $stav
-     * @param string|null $sort
-     * @param string|null $order
-     * @return array<int, array<string, mixed>>
+     * Lists animals with optional filtering and sorting.
+     * 
+     * @param string|null $stav Filter by status: "available", "reserved", "sold"
+     * @param string|null $sortBy Column to sort by: "price" or "datum_pridani"
+     * @param string|null $direction "asc" (low to high) or "desc" (high to low)
+     * @return array<int, array<string, mixed>> List of animals
      */
-    public function findAll(?string $stav = null, ?string $sort = null, ?string $order = null): array {
+    public function findAll(?string $stav = null, ?string $sortBy = null, ?string $direction = null): array {
         $sql = "SELECT * FROM `zvirata`";
-        $params = [];
+        $parameters = [];
 
-        if ($stav !== null && in_array(strtolower($stav), self::ALLOWED_STAV, true)) {
+        // 1. Optional status filter
+        if ($stav !== null && in_array(strtolower($stav), self::ALLOWED_STATUSES, true)) {
             $sql .= " WHERE `stav` = :stav";
-            $params['stav'] = strtolower($stav);
+            $parameters['stav'] = strtolower($stav);
         }
 
-        // Whitelist order by & direction - never interpolate unchecked strings
-        $sortCol = 'datum_pridani';
-        if ($sort !== null && in_array(strtolower($sort), self::ALLOWED_SORT, true)) {
-            $sortCol = strtolower($sort);
+        // 2. Sorting column (defaults to newest first)
+        $column = 'datum_pridani';
+        if ($sortBy !== null && in_array(strtolower($sortBy), self::ALLOWED_SORT_COLUMNS, true)) {
+            $column = strtolower($sortBy);
         }
 
-        $orderDir = 'DESC';
-        if ($order !== null && in_array(strtoupper($order), self::ALLOWED_ORDER, true)) {
-            $orderDir = strtoupper($order);
+        // 3. Sorting order (defaults to DESC)
+        $order = 'DESC';
+        if ($direction !== null && in_array(strtoupper($direction), self::ALLOWED_DIRECTIONS, true)) {
+            $order = strtoupper($direction);
         }
 
-        $sql .= " ORDER BY `{$sortCol}` {$orderDir}";
+        $sql .= " ORDER BY `{$column}` {$order}";
 
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll();
+        $statement = $this->db->prepare($sql);
+        $statement->execute($parameters);
+        $rows = $statement->fetchAll();
 
-        return array_map([$this, 'formatRow'], $rows);
+        $results = [];
+        foreach ($rows as $row) {
+            $results[] = $this->formatRow($row);
+        }
+        return $results;
     }
 
     /**
-     * @param string $uid
-     * @return array<string, mixed>|null
+     * Finds a single animal by UID.
+     * 
+     * @param string $uid The 36-character UUID
+     * @return array<string, mixed>|null The animal data or null
      */
     public function findByUid(string $uid): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM `zvirata` WHERE `uid` = :uid LIMIT 1");
-        $stmt->execute(['uid' => $uid]);
-        $row = $stmt->fetch();
-        return $row ? $this->formatRow($row) : null;
+        $statement = $this->db->prepare("SELECT * FROM `zvirata` WHERE `uid` = :uid LIMIT 1");
+        $statement->execute(['uid' => $uid]);
+
+        $row = $statement->fetch();
+        if (!$row) {
+            return null;
+        }
+
+        return $this->formatRow($row);
     }
 
     /**
+     * Creates a new animal listing.
+     * 
      * @param array<string, mixed> $data
      * @return array<string, mixed>|null
      */
@@ -73,8 +97,8 @@ class ZvirataRepository {
         $sql = "INSERT INTO `zvirata` (`uid`, `name`, `content`, `price`, `image`, `datum_pridani`, `stav`)
                 VALUES (:uid, :name, :content, :price, :image, :datum_pridani, :stav)";
 
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $statement = $this->db->prepare($sql);
+        $statement->execute([
             'uid'           => $data['uid'],
             'name'          => $data['name'],
             'content'       => $data['content'],
@@ -88,6 +112,8 @@ class ZvirataRepository {
     }
 
     /**
+     * Updates an animal record.
+     * 
      * @param string $uid
      * @param array<string, mixed> $data
      * @return array<string, mixed>|null
@@ -105,8 +131,8 @@ class ZvirataRepository {
                     `stav` = :stav
                 WHERE `uid` = :uid";
 
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
+        $statement = $this->db->prepare($sql);
+        $statement->execute([
             'uid'     => $uid,
             'name'    => $data['name'],
             'content' => $data['content'],
@@ -119,16 +145,20 @@ class ZvirataRepository {
     }
 
     /**
+     * Deletes an animal record by UID.
+     * 
      * @param string $uid
      * @return bool
      */
     public function delete(string $uid): bool {
-        $stmt = $this->db->prepare("DELETE FROM `zvirata` WHERE `uid` = :uid");
-        $stmt->execute(['uid' => $uid]);
-        return $stmt->rowCount() > 0;
+        $statement = $this->db->prepare("DELETE FROM `zvirata` WHERE `uid` = :uid");
+        $statement->execute(['uid' => $uid]);
+        return $statement->rowCount() > 0;
     }
 
     /**
+     * Formats animal row: casts price to a float number for JSON output.
+     * 
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

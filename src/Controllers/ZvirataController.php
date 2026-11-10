@@ -6,6 +6,17 @@ use App\Repositories\ZvirataRepository;
 use App\Utils\Uuid;
 use App\Validator;
 
+/**
+ * ZvirataController
+ * 
+ * Handles HTTP requests for animal listings.
+ * Methods:
+ * - index()   -> GET /api/zvirata (?stav=...&sort=...&order=...)
+ * - show()    -> GET /api/zvirata/{uid}
+ * - store()   -> POST /api/zvirata
+ * - update()  -> PUT /api/zvirata/{uid}
+ * - destroy() -> DELETE /api/zvirata/{uid}
+ */
 class ZvirataController {
     private ZvirataRepository $repository;
     private Validator $validator;
@@ -21,6 +32,8 @@ class ZvirataController {
 
     /**
      * GET /api/zvirata
+     * Lists animals with optional ?stav=, ?sort=, and ?order= query params.
+     * 
      * @return void
      */
     public function index(): void {
@@ -28,32 +41,36 @@ class ZvirataController {
         $sort = $_GET['sort'] ?? null;
         $order = $_GET['order'] ?? null;
 
-        $items = $this->repository->findAll($stav, $sort, $order);
-        $this->jsonResponse(200, $items);
+        $animals = $this->repository->findAll($stav, $sort, $order);
+        $this->sendJson(200, $animals);
     }
 
     /**
      * GET /api/zvirata/{uid}
+     * Shows a single animal by UID.
+     * 
      * @param string $uid
      * @return void
      */
     public function show(string $uid): void {
-        $item = $this->repository->findByUid($uid);
-        if (!$item) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Zvire with UID '{$uid}' not found."]);
+        $animal = $this->repository->findByUid($uid);
+        if (!$animal) {
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Animal '{$uid}' not found."]);
         }
-        $this->jsonResponse(200, $item);
+        $this->sendJson(200, $animal);
     }
 
     /**
      * POST /api/zvirata
+     * Creates a new animal listing.
+     * 
      * @return void
      */
     public function store(): void {
-        $body = $this->getJsonBody();
+        $body = $this->readJsonBody();
 
         if (!$this->validator->validateZvirata($body, false)) {
-            $this->jsonResponse(422, [
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
                 'details' => $this->validator->getErrors()
             ]);
@@ -62,7 +79,7 @@ class ZvirataController {
         $uid = Uuid::v4();
         $datumPridani = gmdate('Y-m-d H:i:s');
 
-        $record = $this->repository->create([
+        $created = $this->repository->create([
             'uid'           => $uid,
             'name'          => trim($body['Name']),
             'content'       => trim($body['Content']),
@@ -73,24 +90,26 @@ class ZvirataController {
         ]);
 
         header("Location: /api/zvirata/{$uid}");
-        $this->jsonResponse(201, $record);
+        $this->sendJson(201, $created);
     }
 
     /**
      * PUT /api/zvirata/{uid}
+     * Updates an existing animal listing.
+     * 
      * @param string $uid
      * @return void
      */
     public function update(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Zvire with UID '{$uid}' not found."]);
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Animal '{$uid}' not found."]);
         }
 
-        $body = $this->getJsonBody();
+        $body = $this->readJsonBody();
 
         if (!$this->validator->validateZvirata($body, true)) {
-            $this->jsonResponse(422, [
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
                 'details' => $this->validator->getErrors()
             ]);
@@ -104,18 +123,20 @@ class ZvirataController {
             'stav'    => $body['Stav'],
         ]);
 
-        $this->jsonResponse(200, $updated);
+        $this->sendJson(200, $updated);
     }
 
     /**
      * DELETE /api/zvirata/{uid}
+     * Deletes an animal listing.
+     * 
      * @param string $uid
      * @return void
      */
     public function destroy(string $uid): void {
         $existing = $this->repository->findByUid($uid);
         if (!$existing) {
-            $this->jsonResponse(404, ['error' => 'not_found', 'message' => "Zvire with UID '{$uid}' not found."]);
+            $this->sendJson(404, ['error' => 'not_found', 'message' => "Animal '{$uid}' not found."]);
         }
 
         $this->repository->delete($uid);
@@ -124,29 +145,34 @@ class ZvirataController {
     }
 
     /**
+     * Reads raw JSON body from HTTP request.
+     * 
      * @return array<string, mixed>
      */
-    private function getJsonBody(): array {
+    private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (trim($raw) === '') {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
-            $this->jsonResponse(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
         }
 
         return $data;
     }
 
     /**
-     * @param int $status
-     * @param mixed $data
+     * Sends a JSON response and exits.
+     * 
+     * @param int $status HTTP status code
+     * @param mixed $data Response payload
      * @return void
      */
-    private function jsonResponse(int $status, mixed $data): void {
+    private function sendJson(int $status, mixed $data): void {
         http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;
     }

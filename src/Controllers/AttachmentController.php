@@ -3,22 +3,27 @@
 namespace App\Controllers;
 
 use App\Utils\Uuid;
+use finfo;
 
+/**
+ * AttachmentController
+ * 
+ * Handles file uploads and safe file downloads.
+ * Files are saved to: data/attachments/
+ */
 class AttachmentController {
     private string $uploadDir;
-    private const MAX_FILE_SIZE = 5242880; // 5 MB
+    private const MAX_BYTES = 5242880; // 5 MB
 
-    private const ALLOWED_MIME_TYPES = [
-        'image/jpeg'       => 'jpg',
-        'image/png'        => 'png',
-        'image/webp'       => 'webp',
-        'application/pdf'  => 'pdf',
-        'text/plain'       => 'txt',
+    // Safe allowed file extensions mapped by MIME type
+    private const ALLOWED_TYPES = [
+        'image/jpeg'      => 'jpg',
+        'image/png'       => 'png',
+        'image/webp'      => 'webp',
+        'application/pdf' => 'pdf',
+        'text/plain'      => 'txt',
     ];
 
-    /**
-     * @param string|null $uploadDir
-     */
     public function __construct(?string $uploadDir = null) {
         $this->uploadDir = $uploadDir ?? dirname(__DIR__, 2) . '/data/attachments';
         if (!is_dir($this->uploadDir)) {
@@ -28,96 +33,96 @@ class AttachmentController {
 
     /**
      * POST /api/attachments
-     * Upload an attachment (multipart/form-data with field 'file')
-     * @return void
+     * Uploads a file via multipart form-data (field name "file").
      */
     public function upload(): void {
+        // 1. Check if a file was uploaded without errors
         if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
-            $this->jsonResponse(400, [
+            $this->sendJson(400, [
                 'error'   => 'bad_request',
-                'message' => 'No file uploaded or upload error occurred.'
+                'message' => 'No file uploaded or an upload error occurred.'
             ]);
         }
 
-        $file = $_FILES['file'];
+        $uploaded = $_FILES['file'];
 
-        // 1. Validate size
-        if ($file['size'] > self::MAX_FILE_SIZE) {
-            $this->jsonResponse(422, [
+        // 2. Validate file size (max 5MB)
+        if ($uploaded['size'] > self::MAX_BYTES) {
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
-                'details' => ['file' => 'File size exceeds 5MB limit.']
+                'details' => ['file' => 'File size exceeds the 5MB limit.']
             ]);
         }
 
-        // 2. Validate MIME type
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($file['tmp_name']);
+        // 3. Inspect the file's real MIME type
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($uploaded['tmp_name']);
 
-        if (!isset(self::ALLOWED_MIME_TYPES[$mime])) {
-            $this->jsonResponse(422, [
+        if (!isset(self::ALLOWED_TYPES[$mime])) {
+            $this->sendJson(422, [
                 'error'   => 'validation_failed',
-                'details' => [
-                    'file' => "Disallowed file type: {$mime}. Allowed types: " . implode(', ', array_keys(self::ALLOWED_MIME_TYPES))
-                ]
+                'details' => ['file' => "File type '{$mime}' is not allowed. Allowed: JPG, PNG, WEBP, PDF, TXT."]
             ]);
         }
 
-        // 3. Generate safe unique filename
-        $extension = self::ALLOWED_MIME_TYPES[$mime];
-        $filename = Uuid::v4() . '.' . $extension;
-        $destination = $this->uploadDir . '/' . $filename;
+        // 4. Generate a unique, safe filename
+        $extension = self::ALLOWED_TYPES[$mime];
+        $safeName = Uuid::v4() . '.' . $extension;
+        $destination = $this->uploadDir . '/' . $safeName;
 
-        if (!move_uploaded_file($file['tmp_name'], $destination)) {
-            $this->jsonResponse(500, [
+        // 5. Move the temporary uploaded file to our permanent attachments folder
+        if (!move_uploaded_file($uploaded['tmp_name'], $destination)) {
+            $this->sendJson(500, [
                 'error'   => 'internal_error',
-                'message' => 'Failed to store attachment.'
+                'message' => 'Failed to save the uploaded file on the server.'
             ]);
         }
 
-        $url = '/api/attachments/' . $filename;
+        $url = '/api/attachments/' . $safeName;
         header("Location: {$url}");
-        $this->jsonResponse(201, [
-            'filename'      => $filename,
-            'original_name' => basename($file['name']),
+        $this->sendJson(201, [
+            'filename'      => $safeName,
+            'original_name' => basename($uploaded['name']),
             'mime'          => $mime,
-            'size'          => $file['size'],
+            'size'          => $uploaded['size'],
             'url'           => $url,
         ]);
     }
 
     /**
      * GET /api/attachments/{filename}
-     * Serve a stored attachment safely
-     * @param string $filename
-     * @return void
+     * Safely reads and streams an uploaded file to the browser.
      */
     public function serve(string $filename): void {
-        // Prevent path traversal
-        $safeFilename = basename($filename);
-        $filepath = $this->uploadDir . '/' . $safeFilename;
+        // basename() prevents directory traversal attacks like "../../etc/passwd"
+        $cleanName = basename($filename);
+        $filePath = $this->uploadDir . '/' . $cleanName;
 
-        if (!file_exists($filepath) || !is_file($filepath)) {
-            $this->jsonResponse(404, [
+        if (!file_exists($filePath) || !is_file($filePath)) {
+            $this->sendJson(404, [
                 'error'   => 'not_found',
-                'message' => "Attachment '{$safeFilename}' not found."
+                'message' => "Attachment '{$cleanName}' not found."
             ]);
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($filepath) ?: 'application/octet-stream';
+        // Detect MIME type and send appropriate headers
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($filePath) ?: 'application/octet-stream';
 
         header('Content-Type: ' . $mime);
-        header('Content-Length: ' . filesize($filepath));
-        readfile($filepath);
+        header('Content-Length: ' . filesize($filePath));
+        readfile($filePath);
         exit;
     }
 
     /**
+     * Sends a JSON response and exits.
+     * 
      * @param int $status
      * @param array<string, mixed> $data
      * @return void
      */
-    private function jsonResponse(int $status, array $data): void {
+    private function sendJson(int $status, array $data): void {
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
