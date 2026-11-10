@@ -2,16 +2,28 @@
 
 namespace App;
 
+/**
+ * Router
+ * 
+ * Directs incoming HTTP requests (like "GET /api/novinky")
+ * to the appropriate function or controller method.
+ */
 class Router {
     /**
+     * List of all registered routes.
      * @var array<int, array{method: string, pattern: string, handler: callable}>
      */
     private array $routes = [];
 
     /**
-     * @param string $method
-     * @param string $pattern
-     * @param callable $handler
+     * Register a new route.
+     * 
+     * Example:
+     * $router->add('GET', '/api/novinky/{uid}', [$controller, 'show']);
+     * 
+     * @param string $method HTTP Method: "GET", "POST", "PUT", "DELETE"
+     * @param string $pattern URL path pattern, can include placeholders like {uid}
+     * @param callable $handler Function or [$object, 'method'] to run
      * @return void
      */
     public function add(string $method, string $pattern, callable $handler): void {
@@ -23,53 +35,71 @@ class Router {
     }
 
     /**
-     * @param string $method
-     * @param string $uri
+     * Finds the route that matches the current request and runs its handler.
+     * 
+     * @param string $requestMethod E.g. "GET" or "POST"
+     * @param string $requestUri E.g. "/api/novinky/abc-123"
      * @return void
      */
-    public function dispatch(string $method, string $uri): void {
-        $path = parse_url($uri, PHP_URL_PATH);
-        $method = strtoupper($method);
+    public function dispatch(string $requestMethod, string $requestUri): void {
+        // Strip query string (e.g. "/api/novinky?sort=asc" -> "/api/novinky")
+        $path = parse_url($requestUri, PHP_URL_PATH);
+        $method = strtoupper($requestMethod);
 
-        // Normalize trailing slashes (except root '/')
+        // Normalize trailing slash: "/api/novinky/" -> "/api/novinky"
         if ($path !== '/' && str_ends_with($path, '/')) {
             $path = rtrim($path, '/');
         }
 
-        $matchedMethod = false;
+        $matchedPathButWrongMethod = false;
 
         foreach ($this->routes as $route) {
-            // Convert {param} placeholders to regex named or positional groups
-            $patternRegex = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '(?P<$1>[^/]+)', $route['pattern']);
-            $patternRegex = '#^' . $patternRegex . '$#';
+            // Turn {param} placeholders into regular expressions
+            // Example: "/api/novinky/{uid}" becomes "/api/novinky/([^/]+)"
+            $regex = preg_replace('/\{[a-zA-Z0-9_]+\}/', '([^/]+)', $route['pattern']);
+            $regex = '#^' . $regex . '$#';
 
-            if (preg_match($patternRegex, $path, $matches)) {
+            // Check if the current URL matches the pattern
+            if (preg_match($regex, $path, $matches)) {
+                // Remove the full match (index 0), keeping only captured parameters
+                array_shift($matches);
+
+                // If the path matched but the method did not (e.g. GET instead of POST)
                 if ($route['method'] !== $method) {
-                    $matchedMethod = true;
+                    $matchedPathButWrongMethod = true;
                     continue;
                 }
 
-                // Filter out string keyed matches (named params)
-                $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
-                call_user_func_array($route['handler'], array_values($params));
+                // Run the controller method and pass any parameters from the URL
+                call_user_func_array($route['handler'], $matches);
                 return;
             }
         }
 
-        if ($matchedMethod) {
-            $this->respondJson(405, ['error' => 'method_not_allowed', 'message' => "Method {$method} not allowed for {$path}"]);
+        // If the URL exists but was called with the wrong HTTP method
+        if ($matchedPathButWrongMethod) {
+            $this->sendJson(405, [
+                'error'   => 'method_not_allowed',
+                'message' => "Method {$method} is not allowed for URL {$path}."
+            ]);
         }
 
-        $this->respondJson(404, ['error' => 'not_found', 'message' => "Route {$path} not found"]);
+        // If no route matched at all
+        $this->sendJson(404, [
+            'error'   => 'not_found',
+            'message' => "No route found for URL: {$path}"
+        ]);
     }
 
     /**
-     * @param int $status
-     * @param array<string, mixed> $data
+     * Helper to return a JSON error response and stop execution.
+     * 
+     * @param int $statusCode HTTP status code, e.g. 404 or 405
+     * @param array<string, mixed> $data Response body
      * @return void
      */
-    private function respondJson(int $status, array $data): void {
-        http_response_code($status);
+    private function sendJson(int $statusCode, array $data): void {
+        http_response_code($statusCode);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;

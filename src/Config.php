@@ -2,57 +2,73 @@
 
 namespace App;
 
+/**
+ * Config
+ * 
+ * Reads settings from your ".env" file (like DB_HOST, DB_USER, DB_PASS).
+ * 
+ * Usage:
+ * $host = Config::get('DB_HOST', '127.0.0.1');
+ */
 class Config {
     /**
+     * Cache for loaded environment settings so we only read the file once.
      * @var array<string, string>
      */
-    private static array $vars = [];
-    private static bool $loaded = false;
+    private static array $settings = [];
+    private static bool $isLoaded = false;
 
     /**
-     * @param string|null $path
+     * Reads the .env file line by line and stores KEY=VALUE pairs.
+     * 
+     * @param string|null $envFilePath Optional custom path to .env
      * @return void
      */
-    public static function load(?string $path = null): void {
-        if (self::$loaded) {
+    public static function load(?string $envFilePath = null): void {
+        // Only parse the file once per request
+        if (self::$isLoaded) {
             return;
         }
 
-        $path = $path ?? dirname(__DIR__) . '/.env';
-        if (file_exists($path)) {
-            $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $filePath = $envFilePath ?? dirname(__DIR__) . '/.env';
+
+        if (file_exists($filePath)) {
+            $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+
             foreach ($lines as $line) {
                 $line = trim($line);
+
+                // Ignore empty lines and comments starting with "#"
                 if ($line === '' || str_starts_with($line, '#')) {
                     continue;
                 }
-                if (strpos($line, '=') !== false) {
+
+                // Split line on the first "=" sign
+                if (str_contains($line, '=')) {
                     [$key, $value] = explode('=', $line, 2);
                     $key = trim($key);
                     $value = trim($value);
-                    // Strip optional quotes
-                    if (preg_match('/^(["\'])(.*)\1$/', $value, $matches)) {
-                        $value = $matches[2];
-                    }
-                    self::$vars[$key] = $value;
-                    if (getenv($key) === false) {
-                        putenv("{$key}={$value}");
-                    }
-                    $_ENV[$key] = $value;
+
+                    // Remove quotes if present: "secret" -> secret
+                    $value = trim($value, '"\'');
+
+                    self::$settings[$key] = $value;
                 }
             }
         }
 
-        self::$loaded = true;
+        self::$isLoaded = true;
     }
 
     /**
-     * @param string $key
-     * @param mixed $default
+     * Get a setting by key, or return a default value if not set.
+     * 
+     * @param string $key Name of the setting, e.g. "DB_NAME"
+     * @param mixed $default Fallback value if setting does not exist
      * @return mixed
      */
     public static function get(string $key, mixed $default = null): mixed {
         self::load();
-        return self::$vars[$key] ?? getenv($key) ?: $default;
+        return self::$settings[$key] ?? $default;
     }
 }
