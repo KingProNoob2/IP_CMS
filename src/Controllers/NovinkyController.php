@@ -113,13 +113,18 @@ class NovinkyController {
             ]);
         }
 
+        $prilohy = $existing['prilohy'];
+        if (array_key_exists('Přílohy', $body)) {
+            $prilohy = $body['Přílohy'];
+        } elseif (array_key_exists('prilohy', $body)) {
+            $prilohy = $body['prilohy'];
+        }
+
         $updated = $this->repository->update($uid, [
             'title'    => trim($body['Title']),
             'subtitle' => trim($body['Subtitle']),
             'content'  => trim($body['Content']),
-            'prilohy'  => array_key_exists('Přílohy', $body)
-                ? $body['Přílohy']
-                : ($body['prilohy'] ?? $existing['prilohy']),
+            'prilohy'  => $prilohy,
         ]);
 
         $this->sendJson(200, $updated);
@@ -150,13 +155,17 @@ class NovinkyController {
      */
     private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
-        if (trim($raw) === '') {
+        if ($raw === false || trim($raw) === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+        }
+
+        if (!is_array($data)) {
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'JSON body must be an object.']);
         }
 
         return $data;

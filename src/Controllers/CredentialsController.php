@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Repositories\CredentialsRepository;
+use App\Repositories\TokenRepository;
 
 /**
  * CredentialsController
@@ -11,17 +12,19 @@ use App\Repositories\CredentialsRepository;
  */
 class CredentialsController {
     private CredentialsRepository $repo;
+    private TokenRepository $tokenRepo;
 
-    public function __construct(?CredentialsRepository $repo = null) {
+    public function __construct(?CredentialsRepository $repo = null, ?TokenRepository $tokenRepo = null) {
         $this->repo = $repo ?? new CredentialsRepository();
+        $this->tokenRepo = $tokenRepo ?? new TokenRepository();
     }
 
     /**
      * GET /api/users or /api/users?user=xyz
      */
     public function index(): void {
-        $username = $_GET['user'] ?? null;
-        if ($username !== null) {
+        $username = isset($_GET['user']) && is_string($_GET['user']) ? trim($_GET['user']) : null;
+        if ($username !== null && $username !== '') {
             $exists = $this->repo->findByUsername($username) !== null;
             if (!$exists) {
                 $this->sendJson(404, ['error' => 'not_found', 'message' => "User '{$username}' not found."]);
@@ -41,8 +44,8 @@ class CredentialsController {
     public function store(): void {
         $body = $this->readJsonBody();
 
-        $username = trim($body['username'] ?? '');
-        $password = trim($body['password'] ?? '');
+        $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : '';
+        $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
 
         if ($username === '' || $password === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Both username and password are required.']);
@@ -63,7 +66,7 @@ class CredentialsController {
     public function update(string $username): void {
         $body = $this->readJsonBody();
 
-        $newPassword = trim($body['password'] ?? '');
+        $newPassword = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
         if ($newPassword === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'New password is required.']);
         }
@@ -78,12 +81,16 @@ class CredentialsController {
 
     /**
      * DELETE /api/users/{user}
-     * Deletes a user account.
+     * Deletes a user account and revokes all of their active Bearer tokens.
      */
     public function destroy(string $username): void {
         if (!$this->repo->delete($username)) {
             $this->sendJson(404, ['error' => 'not_found', 'message' => "User '{$username}' not found."]);
         }
+
+        // Revoke any active session tokens for this deleted user
+        $this->tokenRepo->removeTokensByUser($username);
+
         $this->sendJson(200, ['message' => 'User deleted successfully', 'user' => $username]);
     }
 
@@ -94,13 +101,17 @@ class CredentialsController {
      */
     private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
-        if (trim($raw) === '') {
+        if ($raw === false || trim($raw) === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+        }
+
+        if (!is_array($data)) {
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'JSON body must be an object.']);
         }
 
         return $data;

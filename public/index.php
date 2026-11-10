@@ -43,83 +43,92 @@ set_exception_handler(function (Throwable $e): void {
 
 // Front Controller / Router
 $router = new Router();
-$auth = new AuthController();
-$novinky = new NovinkyController();
-$zvirata = new ZvirataController();
-$credentials = new CredentialsController();
-$attachments = new AttachmentController();
 
 // ==========================================
 // 1. Authentication Routes (Public)
 // ==========================================
-$router->add('POST', '/api/auth/login',  [$auth, 'login']);
-$router->add('POST', '/api/auth/logout', [$auth, 'logout']);
+$router->add('POST', '/api/auth/login', function () {
+    (new AuthController())->login();
+});
+$router->add('POST', '/api/auth/logout', function () {
+    (new AuthController())->logout();
+});
 
 // ==========================================
 // 2. Public Read Endpoints (GET is open)
 // ==========================================
-$router->add('GET', '/api/novinky',                [$novinky, 'index']);
-$router->add('GET', '/api/novinky/{uid}',           [$novinky, 'show']);
+$router->add('GET', '/api/novinky', function () {
+    (new NovinkyController())->index();
+});
+$router->add('GET', '/api/novinky/{uid}', function (string $uid) {
+    (new NovinkyController())->show($uid);
+});
 
-$router->add('GET', '/api/zvirata',                [$zvirata, 'index']);
-$router->add('GET', '/api/zvirata/{uid}',          [$zvirata, 'show']);
+$router->add('GET', '/api/zvirata', function () {
+    (new ZvirataController())->index();
+});
+$router->add('GET', '/api/zvirata/{uid}', function (string $uid) {
+    (new ZvirataController())->show($uid);
+});
 
-$router->add('GET', '/api/attachments/{filename}', [$attachments, 'serve']);
+$router->add('GET', '/api/attachments/{filename}', function (string $filename) {
+    (new AttachmentController())->serve($filename);
+});
 
 // ==========================================
 // 3. Protected Write Endpoints (Require Bearer Token)
 // ==========================================
 
 // Novinky (Protected)
-$router->add('POST', '/api/novinky', function() use ($novinky) {
+$router->add('POST', '/api/novinky', function () {
     AuthController::requireAuth();
-    $novinky->store();
+    (new NovinkyController())->store();
 });
-$router->add('PUT', '/api/novinky/{uid}', function(string $uid) use ($novinky) {
+$router->add('PUT', '/api/novinky/{uid}', function (string $uid) {
     AuthController::requireAuth();
-    $novinky->update($uid);
+    (new NovinkyController())->update($uid);
 });
-$router->add('DELETE', '/api/novinky/{uid}', function(string $uid) use ($novinky) {
+$router->add('DELETE', '/api/novinky/{uid}', function (string $uid) {
     AuthController::requireAuth();
-    $novinky->destroy($uid);
+    (new NovinkyController())->destroy($uid);
 });
 
 // Zvířata (Protected)
-$router->add('POST', '/api/zvirata', function() use ($zvirata) {
+$router->add('POST', '/api/zvirata', function () {
     AuthController::requireAuth();
-    $zvirata->store();
+    (new ZvirataController())->store();
 });
-$router->add('PUT', '/api/zvirata/{uid}', function(string $uid) use ($zvirata) {
+$router->add('PUT', '/api/zvirata/{uid}', function (string $uid) {
     AuthController::requireAuth();
-    $zvirata->update($uid);
+    (new ZvirataController())->update($uid);
 });
-$router->add('DELETE', '/api/zvirata/{uid}', function(string $uid) use ($zvirata) {
+$router->add('DELETE', '/api/zvirata/{uid}', function (string $uid) {
     AuthController::requireAuth();
-    $zvirata->destroy($uid);
+    (new ZvirataController())->destroy($uid);
 });
 
 // Attachments (Protected upload)
-$router->add('POST', '/api/attachments', function() use ($attachments) {
+$router->add('POST', '/api/attachments', function () {
     AuthController::requireAuth();
-    $attachments->upload();
+    (new AttachmentController())->upload();
 });
 
 // Users / Credentials (Protected)
-$router->add('GET', '/api/users', function() use ($credentials) {
+$router->add('GET', '/api/users', function () {
     AuthController::requireAuth();
-    $credentials->index();
+    (new CredentialsController())->index();
 });
-$router->add('POST', '/api/users', function() use ($credentials) {
+$router->add('POST', '/api/users', function () {
     AuthController::requireAuth();
-    $credentials->store();
+    (new CredentialsController())->store();
 });
-$router->add('PUT', '/api/users/{user}', function(string $user) use ($credentials) {
+$router->add('PUT', '/api/users/{user}', function (string $user) {
     AuthController::requireAuth();
-    $credentials->update($user);
+    (new CredentialsController())->update($user);
 });
-$router->add('DELETE', '/api/users/{user}', function(string $user) use ($credentials) {
+$router->add('DELETE', '/api/users/{user}', function (string $user) {
     AuthController::requireAuth();
-    $credentials->destroy($user);
+    (new CredentialsController())->destroy($user);
 });
 
 // Dispatch request

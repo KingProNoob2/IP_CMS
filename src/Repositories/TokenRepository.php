@@ -21,6 +21,9 @@ class TokenRepository {
             return [];
         }
         $content = file_get_contents($this->filePath);
+        if ($content === false) {
+            return [];
+        }
         return json_decode($content, true) ?? [];
     }
 
@@ -36,7 +39,7 @@ class TokenRepository {
             'username'   => $username,
             'created_at' => gmdate('Y-m-d H:i:s'),
         ];
-        file_put_contents($this->filePath, json_encode($tokens, JSON_PRETTY_PRINT));
+        $this->saveAll($tokens);
     }
 
     /**
@@ -50,7 +53,7 @@ class TokenRepository {
     }
 
     /**
-     * Invalidate (logout) a token
+     * Invalidate (logout) a single token
      * @param string $token
      * @return void
      */
@@ -58,7 +61,41 @@ class TokenRepository {
         $tokens = $this->findAll();
         if (isset($tokens[$token])) {
             unset($tokens[$token]);
-            file_put_contents($this->filePath, json_encode($tokens, JSON_PRETTY_PRINT));
+            $this->saveAll($tokens);
         }
+    }
+
+    /**
+     * Revoke all active tokens belonging to a specific user (e.g. when user is deleted)
+     * @param string $username
+     * @return void
+     */
+    public function removeTokensByUser(string $username): void {
+        $tokens = $this->findAll();
+        $changed = false;
+
+        foreach ($tokens as $token => $info) {
+            if (($info['username'] ?? '') === $username) {
+                unset($tokens[$token]);
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            $this->saveAll($tokens);
+        }
+    }
+
+    /**
+     * Writes the tokens array to disk with exclusive file locking.
+     * @param array<string, array{username: string, created_at: string}> $tokens
+     * @return void
+     */
+    private function saveAll(array $tokens): void {
+        $directory = dirname($this->filePath);
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        file_put_contents($this->filePath, json_encode($tokens, JSON_PRETTY_PRINT), LOCK_EX);
     }
 }

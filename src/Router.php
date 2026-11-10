@@ -43,7 +43,12 @@ class Router {
      */
     public function dispatch(string $requestMethod, string $requestUri): void {
         // Strip query string (e.g. "/api/novinky?sort=asc" -> "/api/novinky")
+        // Fallback to "/" if parse_url returns false or null on malformed URLs
         $path = parse_url($requestUri, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') {
+            $path = '/';
+        }
+
         $method = strtoupper($requestMethod);
 
         // Normalize trailing slash: "/api/novinky/" -> "/api/novinky"
@@ -64,6 +69,9 @@ class Router {
                 // Remove the full match (index 0), keeping only captured parameters
                 array_shift($matches);
 
+                // URL-decode extracted parameters (e.g. "john%20doe" -> "john doe")
+                $params = array_map('rawurldecode', $matches);
+
                 // If the path matched but the method did not (e.g. GET instead of POST)
                 if ($route['method'] !== $method) {
                     $matchedPathButWrongMethod = true;
@@ -71,7 +79,7 @@ class Router {
                 }
 
                 // Run the controller method and pass any parameters from the URL
-                call_user_func_array($route['handler'], $matches);
+                call_user_func_array($route['handler'], $params);
                 return;
             }
         }

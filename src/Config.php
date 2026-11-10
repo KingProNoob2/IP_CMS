@@ -6,6 +6,7 @@ namespace App;
  * Config
  * 
  * Reads settings from your ".env" file (like DB_HOST, DB_USER, DB_PASS).
+ * Also checks OS environment variables via getenv().
  * 
  * Usage:
  * $host = Config::get('DB_HOST', '127.0.0.1');
@@ -35,24 +36,26 @@ class Config {
         if (file_exists($filePath)) {
             $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
 
-            foreach ($lines as $line) {
-                $line = trim($line);
+            if ($lines !== false) {
+                foreach ($lines as $line) {
+                    $line = trim($line);
 
-                // Ignore empty lines and comments starting with "#"
-                if ($line === '' || str_starts_with($line, '#')) {
-                    continue;
-                }
+                    // Ignore empty lines and comments starting with "#"
+                    if ($line === '' || str_starts_with($line, '#')) {
+                        continue;
+                    }
 
-                // Split line on the first "=" sign
-                if (str_contains($line, '=')) {
-                    [$key, $value] = explode('=', $line, 2);
-                    $key = trim($key);
-                    $value = trim($value);
+                    // Split line on the first "=" sign
+                    if (str_contains($line, '=')) {
+                        [$key, $value] = explode('=', $line, 2);
+                        $key = trim($key);
+                        $value = trim($value);
 
-                    // Remove quotes if present: "secret" -> secret
-                    $value = trim($value, '"\'');
+                        // Remove quotes if present: "secret" -> secret
+                        $value = trim($value, '"\'');
 
-                    self::$settings[$key] = $value;
+                        self::$settings[$key] = $value;
+                    }
                 }
             }
         }
@@ -69,6 +72,16 @@ class Config {
      */
     public static function get(string $key, mixed $default = null): mixed {
         self::load();
-        return self::$settings[$key] ?? $default;
+
+        if (array_key_exists($key, self::$settings)) {
+            return self::$settings[$key];
+        }
+
+        $envValue = getenv($key);
+        if ($envValue !== false) {
+            return $envValue;
+        }
+
+        return $default;
     }
 }

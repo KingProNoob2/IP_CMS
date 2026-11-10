@@ -37,9 +37,9 @@ class ZvirataController {
      * @return void
      */
     public function index(): void {
-        $stav = $_GET['stav'] ?? null;
-        $sort = $_GET['sort'] ?? null;
-        $order = $_GET['order'] ?? null;
+        $stav = isset($_GET['stav']) && is_string($_GET['stav']) ? $_GET['stav'] : null;
+        $sort = isset($_GET['sort']) && is_string($_GET['sort']) ? $_GET['sort'] : null;
+        $order = isset($_GET['order']) && is_string($_GET['order']) ? $_GET['order'] : null;
 
         $animals = $this->repository->findAll($stav, $sort, $order);
         $this->sendJson(200, $animals);
@@ -151,13 +151,17 @@ class ZvirataController {
      */
     private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
-        if (trim($raw) === '') {
+        if ($raw === false || trim($raw) === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+        }
+
+        if (!is_array($data)) {
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'JSON body must be an object.']);
         }
 
         return $data;

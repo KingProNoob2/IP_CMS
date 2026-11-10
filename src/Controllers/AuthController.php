@@ -29,8 +29,9 @@ class AuthController {
     public function login(): void {
         $body = $this->readJsonBody();
 
-        $username = trim($body['username'] ?? '');
-        $password = trim($body['password'] ?? '');
+        $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : '';
+        // Do not trim passwords: leading/trailing spaces can be part of a user's password
+        $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
 
         if ($username === '' || $password === '') {
             $this->sendJson(400, [
@@ -142,13 +143,17 @@ class AuthController {
      */
     private function readJsonBody(): array {
         $raw = file_get_contents('php://input');
-        if (trim($raw) === '') {
+        if ($raw === false || trim($raw) === '') {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Request body is empty, JSON expected.']);
         }
 
         $data = json_decode($raw, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             $this->sendJson(400, ['error' => 'bad_request', 'message' => 'Malformed JSON: ' . json_last_error_msg()]);
+        }
+
+        if (!is_array($data)) {
+            $this->sendJson(400, ['error' => 'bad_request', 'message' => 'JSON body must be an object.']);
         }
 
         return $data;
