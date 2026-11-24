@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// All non-API routes render the Vue CMS application
+Route::get('/{any}', function () {
+    return view('app');
+})->where('any', '.*');
