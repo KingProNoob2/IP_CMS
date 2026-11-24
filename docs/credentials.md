@@ -27,18 +27,24 @@ IP_CMS uses standard **Laravel 13** and **Laravel Sanctum** security mechanisms 
 ## 4. SQL Injection Protection
 
 - All database queries use Eloquent ORM and parameterized prepared statements.
-- Dynamic filtering (`?stav=`) and sorting (`?sort=`, `?order=`) on `GET /api/zvirata` pass through strict allow-lists in `Zvire::scopeFilterByStav` and `Zvire::scopeSorted`. Unrecognized values are ignored safely.
+- Keyword searches (`GET /api/zvirata?search=...`) escape SQL `LIKE` wildcards (`%`, `_`, `\`) and bind values via prepared parameters in `ScrapedAnimal::scopeSearch`.
 
-## 5. File Upload & Download Security
+## 5. Scraper Security (SSRF, XXE & Image Validation)
 
-- **Real MIME inspection**: `UploadAttachmentRequest` uses Laravel's `mimetypes:` rule, which inspects file content (magic bytes via `fileinfo`) rather than trusting the client-provided filename extension.
-- **Size limit**: Uploads are capped at 5 MB (`max:5120` KB).
-- **Safe filenames**: Every uploaded file is renamed to `<uuid-v4>.<safe-extension>` derived strictly from the detected MIME type.
-- **Private storage**: Files are saved on Laravel's `local` disk (`storage/app/private/attachments/`), completely outside `public/`, so web servers can never directly execute uploaded files.
+- **Hardcoded Source & Host Allow-List (SSRF Prevention)**: `AnimalScraperService` only ever sends HTTP requests to `https://www.frydekmistek.cz`. Clients cannot supply an arbitrary URL to scrape, and any link or `<img>` URL pointing to another host or non-HTTPS scheme is skipped.
+- **Safe HTML Parsing**: `DOMDocument::loadHTML` runs with `LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING` so external entities and network lookups are disabled.
+- **Request Timeouts & Page Caps**: All outbound HTTP requests enforce a 5-second connect timeout and 15-second total timeout, pagination is bounded (max 25 pages via API, safety ceiling 50 pages in CLI), and visited listing URLs are tracked to prevent infinite pagination loops.
+- **Downloaded Image Validation**: Scraped pictures are verified via `finfo` byte inspection (`image/jpeg`, `image/png`, `image/webp`), capped at 10 MB, and saved with deterministic SHA-256 filenames (`scraped-<hash>.<ext>`) outside `public/`.
+
+## 6. File Upload & Download Security
+
+- **Real MIME inspection**: `UploadAttachmentRequest` uses Laravel's `mimetypes:` rule, which inspects file content rather than trusting the client-provided filename extension.
+- **Size limit**: Manual uploads are capped at 5 MB (`max:5120` KB).
+- **Private storage**: All uploaded and scraped files live on Laravel's `local` disk (`storage/app/private/attachments/`), completely outside `public/`.
 - **Path traversal protection**: `GET /api/attachments/{filename}` restricts `{filename}` via route regex `[A-Za-z0-9._-]+` and sanitizes with `basename()`.
 - **Safe delivery headers**: Responses always send `X-Content-Type-Options: nosniff`, and `text/plain` attachments force `Content-Disposition: attachment`.
 
-## 6. Production Hardening
+## 7. Production Hardening
 
 - Set `APP_ENV=production` and `APP_DEBUG=false` in `.env` so `bootstrap/app.php` never exposes exception classes, file paths, or stack traces on HTTP `500` responses.
 - Serve the application over **HTTPS** in production so Bearer tokens and credentials are encrypted in transit.

@@ -98,63 +98,71 @@ Deletes the article and returns `204 No Content`, or `404 Not Found`.
 
 ---
 
-## 3. Zvirata (Animals)
+## 3. Zvirata (Scraped Animals)
+
+Scraped from `https://www.frydekmistek.cz/magistrat/mestska-policie/odchyceni-psi-a-kocky/odchycene-kocky/`.
 
 ### `GET /api/zvirata` (Public)
 
-Query parameters (all optional and strictly whitelisted):
-- `stav`: `available` | `reserved` | `sold`
-- `sort`: `price` | `datum_pridani` (default `datum_pridani`)
-- `order`: `asc` | `desc` (default `desc`)
+Returns scraped animals ordered by `capture_date` descending, then `scraped_at` descending.
 
-Returns a JSON array of matching animal listings.
+Optional query parameters:
+- `search`: case-insensitive keyword filter matching `title` or `content`
+- `limit`: positive integer (capped at `200`)
+
+Response item schema:
+```json
+{
+  "uid": "550e8400-e29b-41d4-a716-446655440000",
+  "source_url": "https://www.frydekmistek.cz/odchycene-kocky/e-c-1385-26-samec/",
+  "title": "Odchyt 06. 11. 2026: (E.č. 1385/26, samec)",
+  "content": "nalezen v ul. Na Aleji, Frýdek",
+  "capture_date": "2026-11-06",
+  "images": ["/api/attachments/scraped-a1b2c3...jpg"],
+  "source_images": ["https://www.frydekmistek.cz/wp-content/uploads/2026/11/fb-img-1794421196812.jpg"],
+  "scraped_at": "2026-11-24 12:40:00"
+}
+```
 
 ### `GET /api/zvirata/{uid}` (Public)
 
-Returns a single animal listing or `404 Not Found`.
+Returns a single scraped animal record or `404 Not Found`.
 
-### `POST /api/zvirata` (Protected)
+### `POST /api/zvirata/scrape` (Protected)
 
-Request body:
+Triggers scraping of listing pages and their animal detail pages, upserting results by `source_url` and optionally caching full-resolution pictures locally.
+
+Optional request body:
 ```json
 {
-  "Name": "Gekončík noční",
-  "Content": "Popis zvířete",
-  "Price": 1500.50,
-  "Image": "/api/attachments/photo.jpg",
-  "Stav": "available"
+  "pages": 1,
+  "download_images": true
 }
 ```
 
 Field rules:
-- `Name`: required string, max 255 characters
-- `Content`: required string
-- `Price`: required numeric, between `0` and `99999999.99`
-- `Image`: required string on create, max 500 characters
-- `Stav`: required, one of `available`, `reserved`, `sold`
+- `pages`: optional integer, `1` to `25` (default `1`)
+- `download_images`: optional boolean (default `true`)
 
-Response (`201 Created`, header `Location: /api/zvirata/{uid}`):
-```json
-{
-  "uid": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Gekončík noční",
-  "content": "Popis zvířete",
-  "price": 1500.5,
-  "image": "/api/attachments/photo.jpg",
-  "datum_pridani": "2026-11-24 12:00:00",
-  "stav": "available"
-}
-```
-
-### `PUT /api/zvirata/{uid}` (Protected)
-
-Updates `Name`, `Content`, `Price`, `Stav`, and optionally `Image` (`nullable` / `sometimes`: omitting `Image` preserves the current value). `uid` and `datum_pridani` remain unchanged.
-
-Returns `200 OK` with updated resource, or `404 Not Found`.
+Responses:
+- `200 OK`:
+  ```json
+  {
+    "message": "Scraping completed successfully.",
+    "source": "https://www.frydekmistek.cz/magistrat/mestska-policie/odchyceni-psi-a-kocky/odchycene-kocky/",
+    "pages_scraped": 1,
+    "animals_found": 12,
+    "created": 12,
+    "updated": 0,
+    "images_downloaded": 18
+  }
+  ```
+- `422 Unprocessable Entity`: Invalid `pages` or `download_images` value.
+- `502 Bad Gateway`: Upstream site could not be fetched.
 
 ### `DELETE /api/zvirata/{uid}` (Protected)
 
-Deletes the animal listing and returns `204 No Content`, or `404 Not Found`.
+Deletes a scraped animal record and returns `204 No Content`, or `404 Not Found`.
 
 ---
 
@@ -226,12 +234,12 @@ Response (`201 Created`, header `Location: /api/attachments/{filename}`):
 
 ### `GET /api/attachments/{filename}` (Public)
 
-Route regex restricts `{filename}` to `[A-Za-z0-9._-]+`, and the controller applies `basename()` before reading from `storage/app/private/attachments/`.
+Serves both manually uploaded attachments and locally cached scraped animal pictures (`scraped-<sha256>.<ext>`). Route regex restricts `{filename}` to `[A-Za-z0-9._-]+`, and the controller applies `basename()`.
 
 Response headers:
 - `Content-Type`: detected MIME type
 - `X-Content-Type-Options: nosniff`
-- `Content-Disposition: attachment` for `text/plain` (prevents inline script/HTML sniffing); `inline` for images/PDFs.
+- `Content-Disposition: attachment` for `text/plain`; `inline` for images/PDFs.
 
 Returns `404 Not Found` if the file does not exist.
 

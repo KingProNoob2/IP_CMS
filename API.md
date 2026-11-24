@@ -76,36 +76,54 @@ Notes:
 
 ---
 
-## Zvirata (Animal Listings)
+## Zvirata (Scraped Animals from frydekmistek.cz)
+
+Animals are scraped automatically (full text + all full-resolution pictures) from:
+`https://www.frydekmistek.cz/magistrat/mestska-policie/odchyceni-psi-a-kocky/odchycene-kocky/`
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/zvirata` | Public | List animals; supports `?stav=`, `?sort=`, `?order=` |
-| `GET` | `/api/zvirata/{uid}` | Public | Get a single animal by UUID |
-| `POST` | `/api/zvirata` | Bearer | Create a listing (server sets `uid` and UTC `datum_pridani`) |
-| `PUT` | `/api/zvirata/{uid}` | Bearer | Update a listing (`Image` is optional; omitting preserves current value) |
-| `DELETE` | `/api/zvirata/{uid}` | Bearer | Delete a listing (`204 No Content`) |
+| `GET` | `/api/zvirata` | Public | List scraped animals ordered by `capture_date` DESC; supports `?search=` and `?limit=` |
+| `GET` | `/api/zvirata/{uid}` | Public | Get a single scraped animal by UUID |
+| `POST` | `/api/zvirata/scrape` | Bearer | Trigger scraper (`pages`: 1-25, `download_images`: true/false) |
+| `DELETE` | `/api/zvirata/{uid}` | Bearer | Delete a scraped animal record (`204 No Content`) |
 
-### Query Parameters (`GET /api/zvirata`)
-
-- `stav`: `available` | `reserved` | `sold` (unrecognized values are safely ignored)
-- `sort`: `price` | `datum_pridani` (default: `datum_pridani`)
-- `order`: `asc` | `desc` (default: `desc`)
-
-### Create Example
+### Trigger Scrape Example
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/zvirata \
+curl -X POST http://127.0.0.1:8000/api/zvirata/scrape \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
-  -d '{
-    "Name": "Gekončík noční",
-    "Content": "Zdravý jedinec z vlastního odchovu.",
-    "Price": 1500.50,
-    "Image": "/api/attachments/gekon.jpg",
-    "Stav": "available"
-  }'
+  -d '{"pages": 1, "download_images": true}'
+```
+
+Response (`200 OK`):
+```json
+{
+  "message": "Scraping completed successfully.",
+  "source": "https://www.frydekmistek.cz/magistrat/mestska-policie/odchyceni-psi-a-kocky/odchycene-kocky/",
+  "pages_scraped": 1,
+  "animals_found": 12,
+  "created": 12,
+  "updated": 0,
+  "images_downloaded": 18
+}
+```
+
+### Example Scraped Animal (`GET /api/zvirata`)
+
+```json
+{
+  "uid": "550e8400-e29b-41d4-a716-446655440000",
+  "source_url": "https://www.frydekmistek.cz/odchycene-kocky/e-c-1385-26-samec/",
+  "title": "Odchyt 06. 11. 2026: (E.č. 1385/26, samec)",
+  "content": "nalezen v ul. Na Aleji, Frýdek",
+  "capture_date": "2026-11-06",
+  "images": ["/api/attachments/scraped-a1b2c3...jpg"],
+  "source_images": ["https://www.frydekmistek.cz/wp-content/uploads/2026/11/fb-img-1794421196812.jpg"],
+  "scraped_at": "2026-11-24 12:40:00"
+}
 ```
 
 ---
@@ -126,10 +144,10 @@ All `/api/users` endpoints require a valid Sanctum Bearer token. Password hashes
 
 ## Attachments
 
-Files are stored privately in `storage/app/private/attachments/` with random UUID filenames.
+Files (both manual uploads and scraped animal pictures) are stored privately in `storage/app/private/attachments/`.
 
-- **Allowed real MIME types**: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`
-- **Maximum size**: 5 MB (`5120 KB`)
+- **Allowed real MIME types (manual upload)**: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`
+- **Maximum size (manual upload)**: 5 MB (`5120 KB`)
 
 ### Upload (`POST /api/attachments`, protected)
 
@@ -138,17 +156,6 @@ curl -X POST http://127.0.0.1:8000/api/attachments \
   -H "Authorization: Bearer <token>" \
   -H "Accept: application/json" \
   -F "file=@photo.jpg"
-```
-
-Response (`201 Created` + `Location` header):
-```json
-{
-  "filename": "550e8400-e29b-41d4-a716-446655440000.jpg",
-  "original_name": "photo.jpg",
-  "mime": "image/jpeg",
-  "size": 48120,
-  "url": "/api/attachments/550e8400-e29b-41d4-a716-446655440000.jpg"
-}
 ```
 
 ### Download (`GET /api/attachments/{filename}`, public)
@@ -169,3 +176,4 @@ Streams the stored file with `X-Content-Type-Options: nosniff`. Plain text files
 | `422` | `validation_failed` | Request validation error (includes `details` object keyed by field) |
 | `429` | `too_many_requests` | Rate limit exceeded on `/api/auth/login` |
 | `500` | `internal_error` | Unexpected server error (debug details only when `APP_DEBUG=true`) |
+| `502` | `upstream_error` | Failed to reach `www.frydekmistek.cz` during scraping |

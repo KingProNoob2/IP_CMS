@@ -40,17 +40,17 @@ echo "=== IP_CMS Laravel API Integration Tests ($BASE_URL) ==="
 CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/novinky")
 assert_status "GET /api/novinky (public)" "200" "$CODE"
 
-# 2. Public GET /api/zvirata
-CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/zvirata?stav=available&sort=price&order=asc")
-assert_status "GET /api/zvirata with filter & sort (public)" "200" "$CODE"
+# 2. Public GET /api/zvirata (scraped animals)
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/zvirata")
+assert_status "GET /api/zvirata (public scraped animals)" "200" "$CODE"
 
-# 3. Unauthenticated POST /api/novinky -> 401
+# 3. Unauthenticated POST /api/zvirata/scrape -> 401
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -X POST "$BASE_URL/api/novinky" \
+    -X POST "$BASE_URL/api/zvirata/scrape" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json" \
-    -d '{"Title":"Blocked","Subtitle":"Sub","Content":"Body"}')
-assert_status "POST /api/novinky without token returns 401" "401" "$CODE"
+    -d '{"pages":1}')
+assert_status "POST /api/zvirata/scrape without token returns 401" "401" "$CODE"
 
 # 4. Login -> Bearer token
 LOGIN_RESP=$(curl -s -w "\n%{http_code}" \
@@ -69,7 +69,7 @@ if [ -z "$TOKEN" ]; then
 fi
 AUTH_HEADER="Authorization: Bearer $TOKEN"
 
-# 5. Create Novinka with Czech diacritics
+# 5. Create, Update, Delete Novinka with Czech diacritics
 CREATE_RESP=$(curl -s -w "\n%{http_code}" \
     -X POST "$BASE_URL/api/novinky" \
     -H "$AUTH_HEADER" \
@@ -82,7 +82,6 @@ assert_status "POST /api/novinky (authenticated)" "201" "$CREATE_CODE"
 
 NOVINKA_UID=$(php -r '$d = json_decode($argv[1], true); echo $d["uid"] ?? "";' "$CREATE_BODY")
 
-# 6. Update Novinka (clear Přílohy)
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -X PUT "$BASE_URL/api/novinky/$NOVINKA_UID" \
     -H "$AUTH_HEADER" \
@@ -91,41 +90,22 @@ CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -d '{"Title":"Aktualizovaný článek","Subtitle":"Nový podnadpis","Content":"Nový obsah.","Přílohy":null}')
 assert_status "PUT /api/novinky/{uid}" "200" "$CODE"
 
-# 7. Delete Novinka
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -X DELETE "$BASE_URL/api/novinky/$NOVINKA_UID" \
     -H "$AUTH_HEADER" \
     -H "Accept: application/json")
 assert_status "DELETE /api/novinky/{uid}" "204" "$CODE"
 
-# 8. Create, Read, Update, Delete Zvire
-ZVIRE_RESP=$(curl -s -w "\n%{http_code}" \
-    -X POST "$BASE_URL/api/zvirata" \
+# 6. Trigger live animal scraper (1 page)
+CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -X POST "$BASE_URL/api/zvirata/scrape" \
     -H "$AUTH_HEADER" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json" \
-    -d '{"Name":"Gekončík noční","Content":"Zdravý odchov","Price":1450.50,"Image":"/api/attachments/gekon.jpg","Stav":"available"}')
-ZVIRE_CODE=$(echo "$ZVIRE_RESP" | tail -n1)
-ZVIRE_BODY=$(echo "$ZVIRE_RESP" | sed '$d')
-assert_status "POST /api/zvirata (authenticated)" "201" "$ZVIRE_CODE"
+    -d '{"pages":1,"download_images":true}')
+assert_status "POST /api/zvirata/scrape (live page 1)" "200" "$CODE"
 
-ZVIRE_UID=$(php -r '$d = json_decode($argv[1], true); echo $d["uid"] ?? "";' "$ZVIRE_BODY")
-
-CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -X PUT "$BASE_URL/api/zvirata/$ZVIRE_UID" \
-    -H "$AUTH_HEADER" \
-    -H "Content-Type: application/json" \
-    -H "Accept: application/json" \
-    -d '{"Name":"Gekončík noční","Content":"Rezervováno","Price":1450.50,"Stav":"reserved"}')
-assert_status "PUT /api/zvirata/{uid}" "200" "$CODE"
-
-CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -X DELETE "$BASE_URL/api/zvirata/$ZVIRE_UID" \
-    -H "$AUTH_HEADER" \
-    -H "Accept: application/json")
-assert_status "DELETE /api/zvirata/{uid}" "204" "$CODE"
-
-# 9. Malformed JSON -> 400
+# 7. Malformed JSON -> 400
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -X POST "$BASE_URL/api/novinky" \
     -H "$AUTH_HEADER" \
@@ -134,7 +114,7 @@ CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -d '{broken json')
 assert_status "Malformed JSON returns 400" "400" "$CODE"
 
-# 10. Upload & download attachment
+# 8. Upload & download attachment
 TMP_FILE=$(mktemp /tmp/ip_cms_test.XXXXXX)
 echo "Test attachment content" > "$TMP_FILE"
 UPLOAD_RESP=$(curl -s -w "\n%{http_code}" \
@@ -151,7 +131,7 @@ ATTACH_URL=$(php -r '$d = json_decode($argv[1], true); echo $d["url"] ?? "";' "$
 CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$ATTACH_URL")
 assert_status "GET $ATTACH_URL (public download)" "200" "$CODE"
 
-# 11. Users CRUD
+# 9. Users CRUD
 TEST_USER="test_api_user_$$"
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -X POST "$BASE_URL/api/users" \
@@ -167,7 +147,7 @@ CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -H "Accept: application/json")
 assert_status "DELETE /api/users/{username}" "200" "$CODE"
 
-# 12. Logout
+# 10. Logout
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -X POST "$BASE_URL/api/auth/logout" \
     -H "$AUTH_HEADER" \

@@ -3,8 +3,8 @@
 use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\NovinkyController;
+use App\Http\Controllers\Api\ScrapedAnimalsController;
 use App\Http\Controllers\Api\UserController;
-use App\Http\Controllers\Api\ZvirataController;
 use Illuminate\Support\Facades\Route;
 
 // ==========================================
@@ -19,8 +19,8 @@ Route::post('/auth/login', [AuthController::class, 'login'])
 Route::get('/novinky', [NovinkyController::class, 'index']);
 Route::get('/novinky/{novinka}', [NovinkyController::class, 'show']);
 
-Route::get('/zvirata', [ZvirataController::class, 'index']);
-Route::get('/zvirata/{zvire}', [ZvirataController::class, 'show']);
+Route::get('/zvirata', [ScrapedAnimalsController::class, 'index']);
+Route::get('/zvirata/{animal}', [ScrapedAnimalsController::class, 'show']);
 
 Route::get('/attachments/{filename}', [AttachmentController::class, 'serve'])
     ->where('filename', '[A-Za-z0-9._-]+');
@@ -37,10 +37,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/novinky/{novinka}', [NovinkyController::class, 'update']);
     Route::delete('/novinky/{novinka}', [NovinkyController::class, 'destroy']);
 
-    // Zvířata (Write operations)
-    Route::post('/zvirata', [ZvirataController::class, 'store']);
-    Route::put('/zvirata/{zvire}', [ZvirataController::class, 'update']);
-    Route::delete('/zvirata/{zvire}', [ZvirataController::class, 'destroy']);
+    // Zvirata Scraper (trigger scrape & delete records)
+    Route::post('/zvirata/scrape', [ScrapedAnimalsController::class, 'scrape']);
+    Route::delete('/zvirata/{animal}', [ScrapedAnimalsController::class, 'destroy']);
 
     // Attachments (Upload)
     Route::post('/attachments', [AttachmentController::class, 'upload']);
