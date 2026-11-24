@@ -1,66 +1,94 @@
-# Setup & Running Guide
+# Setup & Testing Guide
 
 ## Prerequisites
 
-- **PHP 8.1 or higher**
-- PHP extensions:
-  - `pdo`
-  - `pdo_mysql`
-  - `json`
-- **MySQL 5.7+ / MariaDB 10.3+**
+- **PHP 8.2+** with extensions: `pdo_mysql`, `pdo_sqlite` (for PHPUnit), `mbstring`, `fileinfo`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`
+- **Composer 2+**
+- **MySQL 8.0+** (or MariaDB 10.6+)
 
----
+## Installation
 
-## 1. Local Configuration
-
-1. Clone or copy the project:
+1. **Install PHP dependencies**:
    ```bash
-   cd /path/to/IP_CMS
+   composer install
    ```
 
-2. Copy the sample environment file:
+2. **Create and configure `.env`**:
    ```bash
    cp .env.example .env
+   php artisan key:generate
    ```
 
-3. Update `.env` with your database credentials:
-   ```ini
+   Update the database credentials in `.env`:
+   ```env
+   DB_CONNECTION=mysql
    DB_HOST=127.0.0.1
    DB_PORT=3306
-   DB_NAME=app_db
-   DB_USER=root
-   DB_PASS=your_password
-   APP_ENV=development
+   DB_DATABASE=app_db
+   DB_USERNAME=your_mysql_user
+   DB_PASSWORD=your_mysql_password
    ```
 
----
+   Optional: override the default seeded admin password before seeding:
+   ```env
+   ADMIN_DEFAULT_PASSWORD=your_secure_password
+   ```
 
-## 2. Initialize Database
+3. **Create the MySQL database**:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS app_db
+     CHARACTER SET utf8mb4
+     COLLATE utf8mb4_unicode_ci;
+   ```
 
-Run the database migration to create the `app_db` database and its tables:
+4. **Run migrations and seeders**:
+   ```bash
+   php artisan migrate --seed
+   ```
+
+   To run only a specific seeder:
+   ```bash
+   php artisan db:seed --class=UserSeeder
+   php artisan db:seed --class=NovinkySeeder
+   php artisan db:seed --class=ZvirataSeeder
+   ```
+
+## Running the Development Server
+
 ```bash
-php scripts/migrate.php
+php artisan serve
 ```
 
-Optionally seed sample news and animal records:
+By default, Laravel listens at `http://127.0.0.1:8000`. Inspect registered routes at any time with:
+
 ```bash
-php scripts/seed.php
+php artisan route:list --path=api
 ```
 
----
+## Running Tests
 
-## 3. Running the Server
+### 1. Automated PHPUnit Feature Tests (Recommended)
 
-Start the built-in PHP development server targeting the `public/` directory:
+Runs all test suites (`AuthTest`, `NovinkyTest`, `ZvirataTest`, `UserTest`, `AttachmentTest`, `SeederTest`) against an isolated SQLite `:memory:` database and fake filesystem storage:
+
 ```bash
-php -S localhost:8000 -t public
+php artisan test
 ```
 
----
+### 2. Live cURL Integration Test (`tests/api.sh`)
 
-## 4. Running Automated Tests
+Tests a live running server over HTTP:
 
-Run the test suite against the local server:
 ```bash
+# Terminal 1
+php artisan serve --port=8000
+
+# Terminal 2
 ./tests/api.sh
+```
+
+You can override the target URL or credentials via environment variables:
+
+```bash
+BASE_URL=http://127.0.0.1:8000 ADMIN_USER=admin ADMIN_PASS=password123 ./tests/api.sh
 ```

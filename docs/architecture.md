@@ -1,76 +1,78 @@
-# Architecture Overview
+# Architecture
 
-## Design Principles
+IP_CMS is a RESTful backend built on **Laravel 13** with **Laravel Sanctum** for stateless Bearer token authentication, **Eloquent ORM** for MySQL persistence, and **Laravel Storage** for private attachment files.
 
-- **Zero External Dependencies**: Pure PHP 8.1+ using built-in features (`PDO`, `json_*`, `random_bytes`, `spl_autoload_register`).
-- **Separation of Concerns**:
-  - `public/index.php` acts as the single Front Controller.
-  - `Router` matches HTTP methods and URI regex patterns with path parameters (`{uid}`, `{filename}`).
-  - `Controllers` handle HTTP request parsing, status codes, and input validation.
-  - `Repositories` encapsulate all database and filesystem persistence queries using prepared statements.
-- **Strict Character Encoding**: End-to-end `utf8mb4` with `utf8mb4_unicode_ci` to preserve Czech diacritics.
-
----
-
-## Directory Structure
+## Directory Layout
 
 ```text
 IP_CMS/
-├── .env.example              # Sample environment configuration
-├── data/                     # Dedicated User Data directory (ignored by git)
-│   ├── credentials.json      # User credentials store
-│   └── attachments/          # Uploaded user files & media
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/Api/
+│   │   │   ├── AttachmentController.php   # Upload & download private attachments
+│   │   │   ├── AuthController.php         # Sanctum login & logout
+│   │   │   ├── NovinkyController.php      # CRUD for news articles
+│   │   │   ├── UserController.php         # User account management
+│   │   │   └── ZvirataController.php      # CRUD + filtering/sorting for animals
+│   │   ├── Middleware/
+│   │   │   ├── EnsureValidJson.php        # Rejects malformed/non-object JSON with 400
+│   │   │   └── UnescapedUnicodeJson.php   # Preserves UTF-8 Czech diacritics in JSON
+│   │   ├── Requests/                      # Laravel FormRequest validators
+│   │   │   ├── LoginRequest.php
+│   │   │   ├── StoreNovinkaRequest.php
+│   │   │   ├── UpdateNovinkaRequest.php
+│   │   │   ├── StoreZvireRequest.php
+│   │   │   ├── UpdateZvireRequest.php
+│   │   │   ├── StoreUserRequest.php
+│   │   │   ├── UpdateUserRequest.php
+│   │   │   └── UploadAttachmentRequest.php
+│   │   └── Resources/                     # JSON response transformers (unwrapped)
+│   │       ├── NovinkaResource.php
+│   │       └── ZvireResource.php
+│   ├── Models/
+│   │   ├── Novinka.php                    # Table: novinky (UUID v4 primary key)
+│   │   ├── User.php                       # Table: users (Sanctum HasApiTokens)
+│   │   └── Zvire.php                      # Table: zvirata (UUID v4 + query scopes)
+│   └── Providers/
+│       └── AppServiceProvider.php         # Calls JsonResource::withoutWrapping()
+├── bootstrap/
+│   └── app.php                            # Middleware registration & API JSON exception handlers
+├── config/                                # Laravel & Sanctum configuration
 ├── CSS/
-│   └── style-global.css      # Global styles for frontend
+│   └── universalni-globalni.css           # Shared frontend stylesheet
 ├── database/
-│   ├── schema.sql            # Idempotent DDL for app_db and tables
-│   └── seed.sql              # Raw SQL seed records
-├── docs/                     # Documentation files
-│   ├── README.md
-│   ├── architecture.md
-│   ├── database.md
-│   ├── api-reference.md
-│   ├── credentials.md
-│   └── setup.md
-├── public/                   # Public Web Root
-│   ├── index.php             # Unified Front Controller & Exception Handler
-│   └── .htaccess             # Apache mod_rewrite rule
-├── scripts/
-│   ├── migrate.php           # Idempotent DB migration script
-│   └── seed.php              # Idempotent DB seeder
-├── src/                      # Application Source (PSR-4 App\)
-│   ├── Autoloader.php        # Zero-config SPL class autoloader
-│   ├── Config.php            # Native .env parser & loader
-│   ├── Database.php          # PDO MySQL singleton
-│   ├── Router.php            # Regex route dispatcher
-│   ├── Validator.php         # Input validator
-│   ├── Controllers/
-│   │   ├── AttachmentController.php
-│   │   ├── CredentialsController.php
-│   │   ├── NovinkyController.php
-│   │   └── ZvirataController.php
-│   ├── Repositories/
-│   │   ├── CredentialsRepository.php
-│   │   ├── NovinkyRepository.php
-│   │   └── ZvirataRepository.php
-│   └── Utils/
-│       └── Uuid.php          # RFC 4122 v4 UUID generator
+│   ├── factories/UserFactory.php
+│   ├── migrations/                        # users, personal_access_tokens, novinky, zvirata
+│   └── seeders/                           # DatabaseSeeder, UserSeeder, NovinkySeeder, ZvirataSeeder
+├── public/
+│   └── index.php                          # Single Laravel front controller
+├── routes/
+│   └── api.php                            # All /api/* routes (public + auth:sanctum)
+├── storage/
+│   └── app/private/attachments/           # Uploaded files (outside public/)
 └── tests/
-    └── api.sh                # End-to-end integration tests (bash + curl)
+    ├── Feature/                           # PHPUnit feature tests (SQLite :memory:)
+    └── api.sh                             # Live cURL integration test script
 ```
 
----
+## Request Lifecycle
 
-## Request Flow
-
-```mermaid
-flowchart LR
-    A[Client Request] --> B[public/index.php]
-    B --> C[Central Exception Handler]
-    C --> D[Router]
-    D --> E[Controller]
-    E --> F[Validator]
-    E --> G[Repository]
-    G --> H[(MySQL Database / data/ Filesystem)]
-    E --> I[JSON Response 2xx / 4xx / 5xx]
-```
+1. **Entry Point (`public/index.php`)**: Boots Laravel and passes the incoming HTTP request through the middleware pipeline configured in `bootstrap/app.php`.
+2. **API Middleware**:
+   - `EnsureValidJson` (prepended to `api`): Parses JSON bodies on `POST`/`PUT`/`PATCH` requests and returns HTTP `400` if JSON is malformed or is a scalar/non-empty list rather than a JSON object.
+   - `TrimStrings`: Trims whitespace from string inputs automatically while leaving `password` untouched.
+   - `auth:sanctum`: Validates `Authorization: Bearer <token>` on all protected routes.
+   - `throttle:10,1`: Rate-limits `POST /api/auth/login` to 10 attempts per minute.
+3. **Routing & Model Binding (`routes/api.php`)**:
+   - Matches routes under `/api/*`.
+   - Automatically resolves `{novinka}` (`uid`), `{zvire}` (`uid`), and `{user}` (`username`) via Laravel Route Model Binding, returning JSON `404` if not found.
+4. **Validation (`app/Http/Requests/*`)**:
+   - Each write endpoint uses a dedicated `FormRequest` class.
+   - Validation failures are caught in `bootstrap/app.php` and rendered as HTTP `422` with `{"error": "validation_failed", "details": {...}}`.
+5. **Controllers & Eloquent Models**:
+   - Controllers remain thin and delegate persistence to `Novinka`, `Zvire`, and `User` models using parameterized prepared statements.
+   - `NovinkaResource` and `ZvireResource` serialize output cleanly without a `data` wrapper (`JsonResource::withoutWrapping()`).
+6. **Response Post-Processing**:
+   - `UnescapedUnicodeJson` (appended to `api`) applies `JSON_UNESCAPED_UNICODE` to every `JsonResponse` so Czech characters (`ěščřžýáíéůú`) remain readable UTF-8 instead of `\uXXXX` escapes.
+7. **Unified Exception Rendering (`bootstrap/app.php`)**:
+   - All exceptions under `/api/*` are converted into consistent JSON error payloads (`401`, `404`, `405`, `422`, `429`, `500`), hiding stack traces whenever `APP_DEBUG=false`.

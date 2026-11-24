@@ -1,13 +1,11 @@
-# CMS Documentation Index
+# IP_CMS Documentation
 
-Welcome to the **IP_CMS** documentation.
+Welcome to the documentation for the **IP_CMS** Laravel 13 backend.
 
----
+## Contents
 
-## Documentation Sections
-
-1. [Architecture Overview](architecture.md) — System design, folder structure, routing, and data flow.
-2. [Database Schema & Migrations](database.md) — MySQL tables, `utf8mb4` encoding, indexes, and migration runners.
-3. [API Endpoints Reference](api-reference.md) — Full REST specification for Novinky, Zvířata, and Users with cURL examples.
-4. [Credentials & Security Guide](credentials.md) — Password hashing, storage, and server hardening.
-5. [Setup & Running Guide](setup.md) — Step-by-step instructions for installation, testing, and production deployment.
+1. [Architecture](architecture.md) - Project directory layout, Laravel components, middleware, and request lifecycle.
+2. [Database](database.md) - MySQL `utf8mb4` configuration, migrations, seeders, and Eloquent models.
+3. [API Reference](api-reference.md) - Detailed specification of every REST endpoint, headers, payloads, and status codes.
+4. [Authentication & Security](credentials.md) - Laravel Sanctum Bearer tokens, password hashing, rate limiting, and file upload security.
+5. [Setup & Testing](setup.md) - Local installation, migrations, seeding, serving, PHPUnit tests, and cURL integration tests.

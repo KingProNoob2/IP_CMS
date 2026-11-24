@@ -1,94 +1,45 @@
-# Credentials & Authentication Guide
+# Authentication & Security
 
-## 1. Storage Location & Git Ignore
+IP_CMS uses standard **Laravel 13** and **Laravel Sanctum** security mechanisms rather than custom cryptography or flat-file credential storage.
 
-All user data and authentication tokens are kept in the `data/` directory:
-- `data/credentials.json` — User accounts and password hashes.
-- `data/tokens.json` — Active Bearer tokens.
-- `data/attachments/` — Uploaded user files and media.
+## 1. Password Hashing
 
-The entire `data/` directory is git-ignored, ensuring private data is never committed.
+- Passwords are stored in the MySQL `users` table using bcrypt (cost factor controlled by `BCRYPT_ROUNDS` in `.env`, default `12`).
+- The `App\Models\User` model applies Laravel's built-in `'password' => 'hashed'` cast, so assigning a plaintext password on create or update automatically hashes it before saving.
+- The `#[Hidden(['password', 'remember_token'])]` attribute ensures password hashes are never serialized in JSON responses.
+- During login (`AuthController::login`), passwords are verified with `Hash::check()` (constant-time verification). When a requested username does not exist, a check is still performed against a dummy bcrypt hash to avoid timing-based username enumeration.
+- Laravel's `TrimStrings` middleware automatically skips `password`, so leading/trailing spaces in passwords are preserved exactly as entered.
 
----
+## 2. Stateless Bearer Tokens (Laravel Sanctum)
 
-## 2. Password Hashing
+- Logging in via `POST /api/auth/login` calls `$user->createToken('api-token')->plainTextToken`.
+- Sanctum stores only the **SHA-256 hash** of the token in `personal_access_tokens`; the plaintext token is returned once in the login response.
+- Protected routes are grouped behind Laravel's `auth:sanctum` middleware in `routes/api.php`.
+- **Token Revocation**:
+  - `POST /api/auth/logout` deletes the current access token (`$request->user()->currentAccessToken()->delete()`).
+  - `DELETE /api/users/{user}` deletes all of the user's Sanctum tokens (`$user->tokens()->delete()`) before deleting the user record, immediately cutting off any active sessions.
 
-Passwords are never stored in plaintext. They are hashed using PHP's native `password_hash()` with the `PASSWORD_DEFAULT` algorithm:
+## 3. Brute-Force Rate Limiting
 
-```php
-// Hashing on write (POST /api/users)
-$hash = password_hash($password, PASSWORD_DEFAULT);
+- `POST /api/auth/login` is protected by `throttle:10,1` (10 requests per minute per client IP).
+- Exceeding the limit returns HTTP `429` with `{"error": "too_many_requests", "message": "Too many requests. Please try again later."}`.
 
-// Verifying on login (POST /api/auth/login)
-if (password_verify($inputPassword, $hash)) {
-    // Correct password
-}
-```
+## 4. SQL Injection Protection
 
----
+- All database queries use Eloquent ORM and parameterized prepared statements.
+- Dynamic filtering (`?stav=`) and sorting (`?sort=`, `?order=`) on `GET /api/zvirata` pass through strict allow-lists in `Zvire::scopeFilterByStav` and `Zvire::scopeSorted`. Unrecognized values are ignored safely.
 
-## 3. How Bearer Authentication Works
+## 5. File Upload & Download Security
 
-The API uses **stateless Bearer Tokens** to protect write operations (`POST`, `PUT`, `DELETE`), while keeping public reads (`GET`) open for visitors.
+- **Real MIME inspection**: `UploadAttachmentRequest` uses Laravel's `mimetypes:` rule, which inspects file content (magic bytes via `fileinfo`) rather than trusting the client-provided filename extension.
+- **Size limit**: Uploads are capped at 5 MB (`max:5120` KB).
+- **Safe filenames**: Every uploaded file is renamed to `<uuid-v4>.<safe-extension>` derived strictly from the detected MIME type.
+- **Private storage**: Files are saved on Laravel's `local` disk (`storage/app/private/attachments/`), completely outside `public/`, so web servers can never directly execute uploaded files.
+- **Path traversal protection**: `GET /api/attachments/{filename}` restricts `{filename}` via route regex `[A-Za-z0-9._-]+` and sanitizes with `basename()`.
+- **Safe delivery headers**: Responses always send `X-Content-Type-Options: nosniff`, and `text/plain` attachments force `Content-Disposition: attachment`.
 
-### Step 1: User Login
-Send your username and password to `/api/auth/login`:
+## 6. Production Hardening
 
-```bash
-curl -X POST http://localhost:8000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "admin", "password": "password123"}'
-```
-
-**Response: `200 OK`**
-```json
-{
-  "message": "Login successful",
-  "token": "4f9d023a8bc77e12...",
-  "user": "admin"
-}
-```
-
-### Step 2: Make Authenticated Requests
-Include the token in the `Authorization` header:
-
-```bash
-curl -X POST http://localhost:8000/api/novinky \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer 4f9d023a8bc77e12..." \
-  -d '{
-    "Title": "Nová zpráva",
-    "Subtitle": "Podtitul",
-    "Content": "Obsah..."
-  }'
-```
-
-If the header is missing or the token is invalid, the API returns **`401 Unauthorized`**:
-```json
-{
-  "error": "unauthorized",
-  "message": "Missing Authorization header. Please pass \"Authorization: Bearer <token>\"."
-}
-```
-
-### Step 3: Logout
-Invalidates the current Bearer token:
-
-```bash
-curl -X POST http://localhost:8000/api/auth/logout \
-  -H "Authorization: Bearer 4f9d023a8bc77e12..."
-```
-
----
-
-## 4. Protected vs Public Endpoints
-
-| Endpoint | Method | Access |
-|---|---|---|
-| `GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{file}` | `GET` | **Public** (Anyone can view) |
-| `POST /api/auth/login` | `POST` | **Public** (Login to get token) |
-| `POST /api/auth/logout` | `POST` | **Public / Optional Token** |
-| `POST`, `PUT`, `DELETE` on `/api/novinky/*` | `POST/PUT/DELETE` | **Protected (Bearer Token Required)** |
-| `POST`, `PUT`, `DELETE` on `/api/zvirata/*` | `POST/PUT/DELETE` | **Protected (Bearer Token Required)** |
-| `POST /api/attachments` | `POST` | **Protected (Bearer Token Required)** |
-| `/api/users/*` | All methods | **Protected (Bearer Token Required)** |
+- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env` so `bootstrap/app.php` never exposes exception classes, file paths, or stack traces on HTTP `500` responses.
+- Serve the application over **HTTPS** in production so Bearer tokens and credentials are encrypted in transit.
+- Change the default seeded admin password immediately after initial setup (`PUT /api/users/admin`) or set `ADMIN_DEFAULT_PASSWORD` in `.env` before running `php artisan db:seed`.

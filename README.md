@@ -1,37 +1,68 @@
-# IP_CMS
+# IP_CMS Backend (Laravel 13)
 
-Lightweight CMS REST API backend powered by pure PHP and MySQL (PDO).
+REST API backend built with **Laravel 13**, **Laravel Sanctum**, and **MySQL** (`utf8mb4`) for managing **Novinky** (news articles), **Zvirata** (animal listings), **Users**, and **Attachments**, with full Czech diacritics support.
+
+## Key Features
+
+- **Laravel 13 Architecture**: Clean MVC controllers, Eloquent models with UUID v4 primary keys, Form Request validation, and API Resources.
+- **MySQL (`utf8mb4`) Storage**: Version-controlled database migrations and seeders preserving Czech diacritics end-to-end (`JSON_UNESCAPED_UNICODE`).
+- **Sanctum Bearer Authentication**: Stateless API tokens issued via `POST /api/auth/login` (rate-limited at 10 requests/minute), revoked on logout or user deletion.
+- **Secure File Attachments**: Uploaded via `POST /api/attachments`, validated by real MIME type and size (max 5 MB), stored with random UUID filenames outside `public/` in `storage/app/private/attachments/`.
+- **Consistent JSON Error Handling**: Unified `400`, `401`, `404`, `405`, `422`, `429`, and `500` JSON responses across all `/api/*` endpoints.
+- **Automated Testing**: Full PHPUnit feature test suite (`php artisan test`) plus a live cURL integration script (`tests/api.sh`).
 
 ## Requirements
-- PHP 8.1+ with `pdo_mysql` extension
-- MySQL 5.7+ or MariaDB 10.3+
 
-## Getting Started
+- PHP 8.2+ with `pdo_mysql`, `mbstring`, `fileinfo`, `openssl` extensions
+- Composer 2+
+- MySQL 8.0+ (or MariaDB 10.6+)
 
-1. **Configure Environment**:
-   ```bash
-   cp .env.example .env
-   # Edit .env with your MySQL credentials
-   ```
+## Quick Start
 
-2. **Run Database Migrations**:
-   ```bash
-   php scripts/migrate.php
-   ```
+```bash
+# 1. Install dependencies
+composer install
 
-3. **(Optional) Seed Sample Data**:
-   ```bash
-   php scripts/seed.php
-   ```
+# 2. Configure environment
+cp .env.example .env
+php artisan key:generate
+# Edit .env with your MySQL credentials (DB_DATABASE=app_db, DB_USERNAME, DB_PASSWORD)
 
-4. **Start Web Server**:
-   ```bash
-   php -S localhost:8000 -t public
-   ```
+# 3. Create database tables and seed sample data + default admin user
+php artisan migrate --seed
 
-5. **Run Integration Tests**:
-   ```bash
-   ./tests/api.sh
-   ```
+# 4. Start the development server
+php artisan serve
+```
 
-For full endpoint documentation and cURL examples, see [API.md](API.md).
+The API will be available at `http://127.0.0.1:8000/api`.
+
+Default seeded admin credentials (override with `ADMIN_DEFAULT_PASSWORD` in `.env` before seeding):
+- **Username**: `admin`
+- **Password**: `password123`
+
+## Running Tests
+
+Run the automated PHPUnit test suite (runs against in-memory SQLite, no MySQL required):
+
+```bash
+php artisan test
+```
+
+Run the live cURL integration test against a running server:
+
+```bash
+php artisan serve
+# In another terminal:
+./tests/api.sh
+```
+
+## Documentation
+
+- [API.md](API.md) - Quick API reference with cURL examples
+- [docs/README.md](docs/README.md) - Documentation index
+- [docs/architecture.md](docs/architecture.md) - Laravel project structure and request lifecycle
+- [docs/database.md](docs/database.md) - Migrations, Eloquent models, and schema
+- [docs/api-reference.md](docs/api-reference.md) - Complete endpoint reference
+- [docs/credentials.md](docs/credentials.md) - Authentication, Sanctum tokens, password hashing, and security
+- [docs/setup.md](docs/setup.md) - Detailed setup, seeding, and testing guide

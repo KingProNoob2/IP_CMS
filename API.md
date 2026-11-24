@@ -1,284 +1,171 @@
-# API Documentation — IP_CMS
+# IP_CMS REST API Guide
 
-REST API backed by MySQL (utf8mb4) using pure PHP and PDO prepared statements with Bearer token authentication.
+Base URL (local development): `http://127.0.0.1:8000`
 
----
+All API responses return `Content-Type: application/json` with unescaped UTF-8 (`JSON_UNESCAPED_UNICODE`) so Czech diacritics are preserved verbatim.
 
-## 1. Quick Start
+## Authentication (Laravel Sanctum)
 
-### 1.1 Environment Setup
-Copy [.env.example](file:///.env.example) to `.env` and set your MySQL credentials:
+- Public endpoints (`GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{filename}`, `POST /api/auth/login`) do not require a token.
+- Protected endpoints (`POST`, `PUT`, `DELETE`, and all `/api/users` routes) require a Sanctum Bearer token:
+  ```
+  Authorization: Bearer <token>
+  ```
+
+### Login
+
+`POST /api/auth/login` (rate-limited to 10 requests per minute)
+
 ```bash
-cp .env.example .env
-```
-
-Default variables in `.env`:
-```ini
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=app_db
-DB_USER=root
-DB_PASS=
-APP_ENV=development
-APP_TIMEZONE=UTC
-```
-
-### 1.2 Run Migrations
-Creates the database `app_db` and tables `novinky` and `zvirata` idempotently:
-```bash
-php scripts/migrate.php
-```
-
-### 1.3 (Optional) Seed Sample Data
-Populates initial sample entries for news and animals:
-```bash
-php scripts/seed.php
-```
-
-### 1.4 Start Local Development Server
-```bash
-php -S localhost:8000 -t public
-```
-
-### 1.5 Run Automated Test Suite
-With the server running on `http://127.0.0.1:8000`:
-```bash
-./tests/api.sh
-```
-
----
-
-## 2. Authentication & Authorization
-
-All state-changing endpoints (`POST`, `PUT`, `DELETE`) require a Bearer token in the `Authorization` header:
-```http
-Authorization: Bearer <token>
-```
-Public read endpoints (`GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{file}`) are freely accessible.
-
-### Login: `POST /api/auth/login`
-```bash
-curl -X POST http://localhost:8000/api/auth/login \
+curl -X POST http://127.0.0.1:8000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "admin", "password": "password123"}'
+  -H "Accept: application/json" \
+  -d '{"username":"admin","password":"password123"}'
 ```
-**Response: `200 OK`**
+
+Response (`200 OK`):
 ```json
 {
   "message": "Login successful",
-  "token": "4f9d023a8bc77e12...",
+  "token": "1|aBcDeFgHiJkLmNoPqRsTuVwXyZ...",
   "user": "admin"
 }
 ```
 
-### Logout: `POST /api/auth/logout`
+### Logout
+
+`POST /api/auth/logout` (protected)
+
 ```bash
-curl -X POST http://localhost:8000/api/auth/logout \
-  -H "Authorization: Bearer <token>"
+curl -X POST http://127.0.0.1:8000/api/auth/logout \
+  -H "Authorization: Bearer <token>" \
+  -H "Accept: application/json"
 ```
 
 ---
 
-## 3. Field Mapping (API → Database)
+## Novinky (News Articles)
 
-### Novinky
-| API Field (JSON) | DB Column | Type | Validation / Description |
-|---|---|---|---|
-| `UID` | `uid` | `CHAR(36)` | Set automatically by server (UUID v4) |
-| `Title` | `title` | `VARCHAR(255)` | Required, string, non-empty |
-| `Subtitle` | `subtitle` | `VARCHAR(255)` | Required, string, non-empty |
-| `Content` | `content` | `TEXT` | Required, string, non-empty |
-| `Přílohy` | `prilohy` | `JSON` | Optional, array of URL strings or `null` |
-| `Timestamp` | `timestamp` | `DATETIME` | Set automatically by server (UTC) |
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/novinky` | Public | List all articles ordered by `timestamp` descending |
+| `GET` | `/api/novinky/{uid}` | Public | Get a single article by UUID |
+| `POST` | `/api/novinky` | Bearer | Create a new article (server sets `uid` and UTC `timestamp`) |
+| `PUT` | `/api/novinky/{uid}` | Bearer | Update an existing article (`uid` and `timestamp` stay unchanged) |
+| `DELETE` | `/api/novinky/{uid}` | Bearer | Delete an article (`204 No Content`) |
 
-### Zvířata
-| API Field (JSON) | DB Column | Type | Validation / Description |
-|---|---|---|---|
-| `UID` | `uid` | `CHAR(36)` | Set automatically by server (UUID v4) |
-| `Name` | `name` | `VARCHAR(255)` | Required, string, non-empty |
-| `Content` | `content` | `TEXT` | Required, string, non-empty |
-| `Price` | `price` | `DECIMAL(10,2)` | Required, numeric, >= 0 |
-| `Image` | `image` | `VARCHAR(500)` | Required on create, URL string <= 500 chars |
-| `Stav` | `stav` | `ENUM(...)` | Required, one of `'available'`, `'reserved'`, `'sold'` |
-| `Datum přidání` | `datum_pridani`| `DATETIME` | Set automatically by server (UTC) |
+### Create Example
 
----
-
-## 4. Endpoints & Examples
-
-### 4.1 Novinky (News)
-
-#### `GET /api/novinky` — List all news (Public)
 ```bash
-curl -i http://localhost:8000/api/novinky
-```
-
-#### `GET /api/novinky/{uid}` — Single news (Public)
-```bash
-curl -i http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01
-```
-
-#### `POST /api/novinky` — Create news (Requires Bearer Token)
-```bash
-curl -i -X POST http://localhost:8000/api/novinky \
-  -H "Content-Type: application/json" \
+curl -X POST http://127.0.0.1:8000/api/novinky \
   -H "Authorization: Bearer <token>" \
-  -d '{
-    "Title": "Den otevřených dveří",
-    "Subtitle": "Vstup zdarma pro celou rodinu",
-    "Content": "Přijďte v sobotu navštívit náš útulek a seznámit se se zvířaty.",
-    "Přílohy": ["https://example.com/plakat.png"]
-  }'
-```
-**Response: `201 Created`** with `Location: /api/novinky/{uid}` header.
-
-#### `PUT /api/novinky/{uid}` — Update news (Requires Bearer Token)
-```bash
-curl -i -X PUT http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01 \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <token>" \
+  -H "Accept: application/json" \
   -d '{
-    "Title": "Aktualizovaný název akce",
-    "Subtitle": "Nové informace",
-    "Content": "Změna času začátku na 11:00.",
-    "Přílohy": []
+    "Title": "Příliš žluťoučký kůň",
+    "Subtitle": "Krátký podnadpis",
+    "Content": "Podrobný text aktuality.",
+    "Přílohy": ["/api/attachments/letak.pdf"]
   }'
 ```
 
-#### `DELETE /api/novinky/{uid}` — Delete news (Requires Bearer Token)
-```bash
-curl -i -X DELETE http://localhost:8000/api/novinky/c1a9c39e-4b62-4f10-9b6d-88b502476d01 \
-  -H "Authorization: Bearer <token>"
-```
-**Response: `204 No Content`**
+Notes:
+- Either `"Přílohy"` or `"prilohy"` is accepted in the request body (JSON array or `null`).
+- Passing `"Přílohy": null` on `PUT` explicitly clears existing attachments.
+- Returns `201 Created` with a `Location: /api/novinky/{uid}` header.
 
 ---
 
-### 4.2 Zvířata (Animals)
+## Zvirata (Animal Listings)
 
-#### `GET /api/zvirata` — List all animals (Public)
-```bash
-curl -i "http://localhost:8000/api/zvirata?stav=available&sort=price&order=asc"
-```
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/zvirata` | Public | List animals; supports `?stav=`, `?sort=`, `?order=` |
+| `GET` | `/api/zvirata/{uid}` | Public | Get a single animal by UUID |
+| `POST` | `/api/zvirata` | Bearer | Create a listing (server sets `uid` and UTC `datum_pridani`) |
+| `PUT` | `/api/zvirata/{uid}` | Bearer | Update a listing (`Image` is optional; omitting preserves current value) |
+| `DELETE` | `/api/zvirata/{uid}` | Bearer | Delete a listing (`204 No Content`) |
 
-#### `GET /api/zvirata/{uid}` — Single animal (Public)
-```bash
-curl -i http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01
-```
+### Query Parameters (`GET /api/zvirata`)
 
-#### `POST /api/zvirata` — Create animal (Requires Bearer Token)
+- `stav`: `available` | `reserved` | `sold` (unrecognized values are safely ignored)
+- `sort`: `price` | `datum_pridani` (default: `datum_pridani`)
+- `order`: `asc` | `desc` (default: `desc`)
+
+### Create Example
+
 ```bash
-curl -i -X POST http://localhost:8000/api/zvirata \
-  -H "Content-Type: application/json" \
+curl -X POST http://127.0.0.1:8000/api/zvirata \
   -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
-    "Name": "Blesk",
-    "Content": "Mladý a aktivní pes.",
-    "Price": 3500.00,
-    "Image": "https://images.unsplash.com/photo-1517849845537-4d257902454a",
+    "Name": "Gekončík noční",
+    "Content": "Zdravý jedinec z vlastního odchovu.",
+    "Price": 1500.50,
+    "Image": "/api/attachments/gekon.jpg",
     "Stav": "available"
   }'
 ```
-**Response: `201 Created`** with `Location: /api/zvirata/{uid}` header.
-
-#### `PUT /api/zvirata/{uid}` — Update animal (Requires Bearer Token)
-```bash
-curl -i -X PUT http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01 \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <token>" \
-  -d '{
-    "Name": "Blesk",
-    "Content": "Již rezervován novým majitelem.",
-    "Price": 3500.00,
-    "Image": "https://images.unsplash.com/photo-1517849845537-4d257902454a",
-    "Stav": "reserved"
-  }'
-```
-
-#### `DELETE /api/zvirata/{uid}` — Delete animal (Requires Bearer Token)
-```bash
-curl -i -X DELETE http://localhost:8000/api/zvirata/d2b8d40f-5c73-4021-ac7e-99c613587e01 \
-  -H "Authorization: Bearer <token>"
-```
-**Response: `204 No Content`**
 
 ---
 
-### 4.3 Attachments (Uploads & Media)
+## Users Management (Protected)
 
-#### `POST /api/attachments` — Upload attachment (Requires Bearer Token)
+All `/api/users` endpoints require a valid Sanctum Bearer token. Password hashes are never returned.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/users` | List all usernames |
+| `GET` | `/api/users?user={username}` | Check if a username exists (`200` or `404`) |
+| `POST` | `/api/users` | Create a user (`username`, `password` min 6 chars); `409` if duplicate |
+| `PUT` | `/api/users/{username}` | Update a user's password |
+| `DELETE` | `/api/users/{username}` | Delete user and revoke all their Sanctum tokens |
+
+---
+
+## Attachments
+
+Files are stored privately in `storage/app/private/attachments/` with random UUID filenames.
+
+- **Allowed real MIME types**: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`
+- **Maximum size**: 5 MB (`5120 KB`)
+
+### Upload (`POST /api/attachments`, protected)
+
 ```bash
-curl -i -X POST http://localhost:8000/api/attachments \
+curl -X POST http://127.0.0.1:8000/api/attachments \
   -H "Authorization: Bearer <token>" \
-  -F "file=@/path/to/image.png"
+  -H "Accept: application/json" \
+  -F "file=@photo.jpg"
 ```
-**Response: `201 Created`**
+
+Response (`201 Created` + `Location` header):
 ```json
 {
-  "filename": "d3b07384-d113-4089-8d5a-195b0580927c.png",
-  "original_name": "image.png",
-  "mime": "image/png",
-  "size": 1048576,
-  "url": "/api/attachments/d3b07384-d113-4089-8d5a-195b0580927c.png"
+  "filename": "550e8400-e29b-41d4-a716-446655440000.jpg",
+  "original_name": "photo.jpg",
+  "mime": "image/jpeg",
+  "size": 48120,
+  "url": "/api/attachments/550e8400-e29b-41d4-a716-446655440000.jpg"
 }
 ```
 
-#### `GET /api/attachments/{filename}` — View/download attachment (Public)
-```bash
-curl -i http://localhost:8000/api/attachments/d3b07384-d113-4089-8d5a-195b0580927c.png
-```
+### Download (`GET /api/attachments/{filename}`, public)
+
+Streams the stored file with `X-Content-Type-Options: nosniff`. Plain text files (`text/plain`) also set `Content-Disposition: attachment` to prevent inline execution.
 
 ---
 
-## 5. Error Responses
+## Standard Error Responses
 
-- **401 Unauthorized** (Missing or invalid token):
-  ```json
-  {
-    "error": "unauthorized",
-    "message": "Missing Authorization header. Please pass \"Authorization: Bearer <token>\"."
-  }
-  ```
-
-- **400 Bad Request** (Malformed or missing JSON body):
-  ```json
-  {
-    "error": "bad_request",
-    "message": "Malformed JSON: Syntax error"
-  }
-  ```
-
-- **404 Not Found** (Missing route or resource):
-  ```json
-  {
-    "error": "not_found",
-    "message": "Zvire with UID 'abc' not found."
-  }
-  ```
-
-- **405 Method Not Allowed**:
-  ```json
-  {
-    "error": "method_not_allowed",
-    "message": "Method PATCH not allowed for /api/zvirata"
-  }
-  ```
-
-- **422 Unprocessable Entity** (Validation Failure):
-  ```json
-  {
-    "error": "validation_failed",
-    "details": {
-      "Price": "Price is required, must be numeric and non-negative.",
-      "Stav": "Stav is required and must be one of: available, reserved, sold."
-    }
-  }
-  ```
-
-- **500 Internal Server Error**:
-  ```json
-  {
-    "error": "internal_error",
-    "message": "An unexpected server error occurred."
-  }
-  ```
+| Status | `error` Code | Meaning |
+| --- | --- | --- |
+| `400` | `bad_request` | Malformed or non-object JSON payload |
+| `401` | `unauthorized` | Missing/invalid Bearer token or invalid login credentials |
+| `404` | `not_found` | Route, record, user, or attachment does not exist |
+| `405` | `method_not_allowed` | HTTP method not supported for this route |
+| `409` | `conflict` | Username already exists |
+| `422` | `validation_failed` | Request validation error (includes `details` object keyed by field) |
+| `429` | `too_many_requests` | Rate limit exceeded on `/api/auth/login` |
+| `500` | `internal_error` | Unexpected server error (debug details only when `APP_DEBUG=true`) |

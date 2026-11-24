@@ -1,193 +1,260 @@
 # API Reference
 
-All endpoints return and accept JSON (`Content-Type: application/json; charset=utf-8`).
+All endpoints live under `/api` and return `application/json` encoded with `JSON_UNESCAPED_UNICODE` (preserving Czech diacritics).
+
+## Common Headers
+
+- Requests with JSON bodies should include:
+  - `Content-Type: application/json`
+  - `Accept: application/json`
+- Protected routes require:
+  - `Authorization: Bearer <token>`
 
 ---
 
 ## 1. Authentication
 
-The API uses Bearer tokens to protect modifying operations (`POST`, `PUT`, `DELETE`). Public read operations (`GET`) do not require authentication.
+### `POST /api/auth/login` (Public, rate-limited: 10 req/min)
 
-### `POST /api/auth/login`
-Log in with username and password to retrieve a Bearer token.
-- **Request Body**:
-  ```json
-  {
-    "username": "admin",
-    "password": "password123"
-  }
-  ```
-- **Status**: `200 OK` (or `401 Unauthorized`)
-- **Response**:
+Request body:
+```json
+{
+  "username": "admin",
+  "password": "password123"
+}
+```
+
+- `200 OK`:
   ```json
   {
     "message": "Login successful",
-    "token": "4f9d023a8bc77e12f6...",
+    "token": "1|plainTextSanctumToken...",
     "user": "admin"
   }
   ```
+- `401 Unauthorized`: Invalid username or password.
+- `422 Unprocessable Entity`: Missing `username` or `password`.
+- `429 Too Many Requests`: Rate limit exceeded.
 
-### `POST /api/auth/logout`
-Invalidate the current Bearer token.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK`
+### `POST /api/auth/logout` (Protected)
+
+Revokes the Bearer token used in the current request.
+
+- `200 OK`: `{"message": "Logged out successfully."}`
+- `401 Unauthorized`: Missing or invalid token.
 
 ---
 
 ## 2. Novinky (News)
 
 ### `GET /api/novinky` (Public)
-List all news entries ordered by `timestamp` descending.
-- **Status**: `200 OK`
-- **Response**:
-  ```json
-  [
-    {
-      "uid": "c1a9c39e-4b62-4f10-9b6d-88b502476d01",
-      "title": "Otevření nového pavilonu",
-      "subtitle": "Přijďte se podívat na nová zvířata",
-      "content": "Dnes jsme slavnostně otevřeli nový pavilon...",
-      "prilohy": ["/docs/program.pdf"],
-      "timestamp": "2026-11-10 10:00:00"
-    }
-  ]
-  ```
+
+Returns a JSON array of all news articles ordered by `timestamp` descending.
 
 ### `GET /api/novinky/{uid}` (Public)
-Retrieve single news entry by UUID.
-- **Status**: `200 OK` or `404 Not Found`
 
-### `POST /api/novinky` (Requires Bearer Token)
-Create a new news entry.
-- **Header**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "Title": "Den otevřených dveří",
-    "Subtitle": "Vstup zdarma",
-    "Content": "Podrobný popis akce...",
-    "Přílohy": ["https://example.com/info.pdf"]
-  }
-  ```
-- **Status**: `201 Created`
-- **Headers**: `Location: /api/novinky/{uid}`
+Returns a single article or `404 Not Found`.
 
-### `PUT /api/novinky/{uid}` (Requires Bearer Token)
-Update an existing news entry.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK` or `404 Not Found`
+### `POST /api/novinky` (Protected)
 
-### `DELETE /api/novinky/{uid}` (Requires Bearer Token)
-Delete a news entry.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `204 No Content` or `404 Not Found`
+Request body:
+```json
+{
+  "Title": "Název článku",
+  "Subtitle": "Podnadpis",
+  "Content": "Hlavní text článku",
+  "Přílohy": ["/api/attachments/file.pdf"]
+}
+```
+
+Field rules:
+- `Title`: required string, max 255 characters
+- `Subtitle`: required string, max 255 characters
+- `Content`: required string
+- `Přílohy` (or `prilohy`): optional JSON array or `null`
+
+Response (`201 Created`, header `Location: /api/novinky/{uid}`):
+```json
+{
+  "uid": "550e8400-e29b-41d4-a716-446655440000",
+  "title": "Název článku",
+  "subtitle": "Podnadpis",
+  "content": "Hlavní text článku",
+  "prilohy": ["/api/attachments/file.pdf"],
+  "timestamp": "2026-11-24 12:00:00"
+}
+```
+
+### `PUT /api/novinky/{uid}` (Protected)
+
+Full update of `Title`, `Subtitle`, `Content`, and optionally `Přílohy` (or `prilohy`).
+- `uid` and `timestamp` are preserved by the server.
+- Passing `"Přílohy": null` explicitly clears stored attachments; omitting the key leaves existing attachments unchanged.
+- Returns `200 OK` with updated resource, or `404 Not Found`.
+
+### `DELETE /api/novinky/{uid}` (Protected)
+
+Deletes the article and returns `204 No Content`, or `404 Not Found`.
 
 ---
 
-## 3. Zvířata (Animals)
+## 3. Zvirata (Animals)
 
 ### `GET /api/zvirata` (Public)
-List all animal profiles.
-- **Query Parameters**:
-  - `stav`: filter by status (`available`, `reserved`, `sold`).
-  - `sort`: sort column (`price`, `datum_pridani`). Default `datum_pridani`.
-  - `order`: order direction (`asc`, `desc`). Default `desc`.
-- **Status**: `200 OK`
+
+Query parameters (all optional and strictly whitelisted):
+- `stav`: `available` | `reserved` | `sold`
+- `sort`: `price` | `datum_pridani` (default `datum_pridani`)
+- `order`: `asc` | `desc` (default `desc`)
+
+Returns a JSON array of matching animal listings.
 
 ### `GET /api/zvirata/{uid}` (Public)
-Retrieve a single animal by UUID.
-- **Status**: `200 OK` or `404 Not Found`
 
-### `POST /api/zvirata` (Requires Bearer Token)
-Create a new animal record.
-- **Header**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "Name": "Blesk",
-    "Content": "Mladý pes plný energie.",
-    "Price": 3500.0,
-    "Image": "https://images.unsplash.com/photo-1517849845537-4d257902454a",
-    "Stav": "available"
-  }
-  ```
-- **Status**: `201 Created`
-- **Headers**: `Location: /api/zvirata/{uid}`
+Returns a single animal listing or `404 Not Found`.
 
-### `PUT /api/zvirata/{uid}` (Requires Bearer Token)
-Update an animal record.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK` or `404 Not Found`
+### `POST /api/zvirata` (Protected)
 
-### `DELETE /api/zvirata/{uid}` (Requires Bearer Token)
-Delete an animal record.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `204 No Content` or `404 Not Found`
+Request body:
+```json
+{
+  "Name": "Gekončík noční",
+  "Content": "Popis zvířete",
+  "Price": 1500.50,
+  "Image": "/api/attachments/photo.jpg",
+  "Stav": "available"
+}
+```
 
----
+Field rules:
+- `Name`: required string, max 255 characters
+- `Content`: required string
+- `Price`: required numeric, between `0` and `99999999.99`
+- `Image`: required string on create, max 500 characters
+- `Stav`: required, one of `available`, `reserved`, `sold`
 
-## 4. Attachments (Uploads & Media)
+Response (`201 Created`, header `Location: /api/zvirata/{uid}`):
+```json
+{
+  "uid": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Gekončík noční",
+  "content": "Popis zvířete",
+  "price": 1500.5,
+  "image": "/api/attachments/photo.jpg",
+  "datum_pridani": "2026-11-24 12:00:00",
+  "stav": "available"
+}
+```
 
-### `POST /api/attachments` (Requires Bearer Token)
-Upload a file (`multipart/form-data` with parameter `file`).
-- **Header**: `Authorization: Bearer <token>`
-- **Allowed MIME types**: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`
-- **Max file size**: 5 MB
-- **Status**: `201 Created`
-- **Response**:
-  ```json
-  {
-    "filename": "d3b07384-d113-4089-8d5a-195b0580927c.pdf",
-    "original_name": "program.pdf",
-    "mime": "application/pdf",
-    "size": 1048576,
-    "url": "/api/attachments/d3b07384-d113-4089-8d5a-195b0580927c.pdf"
-  }
-  ```
+### `PUT /api/zvirata/{uid}` (Protected)
 
-### `GET /api/attachments/{filename}` (Public)
-Download/stream an uploaded attachment.
-- **Status**: `200 OK` with binary file stream and appropriate `Content-Type` header (or `404 Not Found`).
+Updates `Name`, `Content`, `Price`, `Stav`, and optionally `Image` (`nullable` / `sometimes`: omitting `Image` preserves the current value). `uid` and `datum_pridani` remain unchanged.
+
+Returns `200 OK` with updated resource, or `404 Not Found`.
+
+### `DELETE /api/zvirata/{uid}` (Protected)
+
+Deletes the animal listing and returns `204 No Content`, or `404 Not Found`.
 
 ---
 
-## 5. Users / Credentials (Requires Bearer Token)
+## 4. Users (All Protected)
 
 ### `GET /api/users`
-List all registered usernames.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK`
-- **Response**: `{"users": ["admin", "erik"]}`
 
-### `GET /api/users?user={username}`
-Check if a specific user exists.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK` or `404 Not Found`
+- Without query params: returns `200 OK` `{"users": ["admin", "editor"]}`.
+- With `?user={username}`: returns `200 OK` `{"user": "editor", "exists": true}` or `404 Not Found`.
 
 ### `POST /api/users`
-Register / create a user with a hashed password.
-- **Header**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "username": "erik",
-    "password": "secretPassword123"
-  }
-  ```
-- **Status**: `201 Created` or `409 Conflict`
+
+Request body:
+```json
+{
+  "username": "editor",
+  "password": "strongPassword123"
+}
+```
+
+Field rules:
+- `username`: required string, max 100 chars, regex `/^[a-zA-Z0-9._-]+$/`
+- `password`: required string, min 6 chars
+
+Responses:
+- `201 Created`: `{"message": "User created successfully", "user": "editor"}`
+- `409 Conflict`: `{"error": "conflict", "message": "User 'editor' already exists."}`
+- `422 Unprocessable Entity`: Validation failed.
 
 ### `PUT /api/users/{username}`
-Change password for an existing user.
-- **Header**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "password": "newSecurePassword456"
-  }
-  ```
-- **Status**: `200 OK` or `404 Not Found`
+
+Request body:
+```json
+{
+  "password": "newStrongPassword123"
+}
+```
+
+- `200 OK`: `{"message": "Password updated successfully", "user": "editor"}`
+- `404 Not Found`: User does not exist.
 
 ### `DELETE /api/users/{username}`
-Delete a user.
-- **Header**: `Authorization: Bearer <token>`
-- **Status**: `200 OK` or `404 Not Found`
+
+Deletes the user and immediately revokes all their Sanctum Bearer tokens in `personal_access_tokens`.
+
+- `200 OK`: `{"message": "User deleted successfully", "user": "editor"}`
+- `404 Not Found`: User does not exist.
+
+---
+
+## 5. Attachments
+
+### `POST /api/attachments` (Protected)
+
+- Request: `multipart/form-data` with field `file`
+- Max size: `5120` KB (5 MB)
+- Allowed real MIME types (inspected from file contents): `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`
+
+Response (`201 Created`, header `Location: /api/attachments/{filename}`):
+```json
+{
+  "filename": "550e8400-e29b-41d4-a716-446655440000.png",
+  "original_name": "screenshot.png",
+  "mime": "image/png",
+  "size": 12480,
+  "url": "/api/attachments/550e8400-e29b-41d4-a716-446655440000.png"
+}
+```
+
+### `GET /api/attachments/{filename}` (Public)
+
+Route regex restricts `{filename}` to `[A-Za-z0-9._-]+`, and the controller applies `basename()` before reading from `storage/app/private/attachments/`.
+
+Response headers:
+- `Content-Type`: detected MIME type
+- `X-Content-Type-Options: nosniff`
+- `Content-Disposition: attachment` for `text/plain` (prevents inline script/HTML sniffing); `inline` for images/PDFs.
+
+Returns `404 Not Found` if the file does not exist.
+
+---
+
+## 6. Error Format
+
+All API error responses use a consistent JSON structure:
+
+```json
+{
+  "error": "error_code",
+  "message": "Human-readable description."
+}
+```
+
+Validation errors (`422`) return:
+
+```json
+{
+  "error": "validation_failed",
+  "details": {
+    "Title": "The title field is required."
+  }
+}
+```
