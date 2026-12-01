@@ -1,216 +1,216 @@
 <template>
   <div class="cms-modal-backdrop" @click.self="$emit('close')">
-    <div class="cms-modal">
-      <!-- Hlavička modalu s přepínačem záložek -->
+    <div class="cms-modal" role="dialog" aria-modal="true" :aria-label="modalTitle">
       <div class="cms-modal__header">
-        <div style="display: flex; align-items: center; gap: 16px;">
-          <h2 style="font-size: 1.35rem; margin: 0;">
-            {{ isEditing ? 'Upravit článek' : 'Nový článek' }}
-          </h2>
-          <div style="display: flex; gap: 6px; background: var(--purple-light); padding: 3px; border-radius: var(--radius-pill);">
-            <button 
-              type="button" 
-              class="pill" 
-              :class="{ 'pill--accent': activeTab === 'form' }" 
-              style="border: none; cursor: pointer;"
+        <div class="cms-modal__header-left">
+          <h2 class="cms-modal__title">{{ modalTitle }}</h2>
+
+          <div class="cms-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === 'form'"
+              class="cms-tabs__btn"
+              :class="{ 'cms-tabs__btn--active': activeTab === 'form' }"
               @click="activeTab = 'form'"
             >
-              ✏️ Formulář
+              Úprava
             </button>
-            <button 
-              type="button" 
-              class="pill" 
-              :class="{ 'pill--accent': activeTab === 'preview' }" 
-              style="border: none; cursor: pointer;"
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === 'preview'"
+              class="cms-tabs__btn"
+              :class="{ 'cms-tabs__btn--active': activeTab === 'preview' }"
               @click="activeTab = 'preview'"
             >
-              👁️ Živý náhled
+              Náhled
             </button>
           </div>
         </div>
 
-        <button 
-          type="button" 
-          class="button-text" 
-          style="font-size: 24px; cursor: pointer; line-height: 1;"
+        <button
+          type="button"
+          class="cms-modal__close"
+          aria-label="Zavřít"
           @click="$emit('close')"
         >
-          ×
+          <svg class="cms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
         </button>
       </div>
 
-      <!-- Tělo modalu -->
       <div class="cms-modal__body">
-        <!-- ZÁLOŽKA 1: FORMULÁŘ -->
-        <div v-show="activeTab === 'form'">
-          <!-- Chybová hláška -->
-          <div v-if="errorMessage" class="notice" style="border-left-color: #9b1c1c; background: #fdf2f2; color: #9b1c1c; margin-bottom: 20px;">
-            ⚠️ {{ errorMessage }}
+        <div v-if="errorMessage" class="cms-banner cms-banner--error">
+          <span>{{ errorMessage }}</span>
+        </div>
+
+        <!-- Tab 1: Form -->
+        <form v-show="activeTab === 'form'" id="article-editor-form" @submit.prevent="handleSubmit">
+          <div class="cms-field">
+            <label for="article-title" class="cms-field__label">Název *</label>
+            <input
+              id="article-title"
+              v-model="form.title"
+              type="text"
+              class="cms-input"
+              maxlength="255"
+              required
+            />
           </div>
 
-          <form @submit.prevent="handleSubmit">
-            <div class="form-group">
-              <label for="title">Název článku (Title) *</label>
-              <input 
-                id="title"
-                v-model="form.title" 
-                type="text" 
-                class="form-input" 
-                placeholder="např. Výsledky charitativního běhu pro zvířata"
-                required 
+          <div class="cms-field">
+            <label for="article-subtitle" class="cms-field__label">Perex *</label>
+            <input
+              id="article-subtitle"
+              v-model="form.subtitle"
+              type="text"
+              class="cms-input"
+              maxlength="255"
+              required
+            />
+          </div>
+
+          <div class="cms-field">
+            <label for="article-content" class="cms-field__label">Text článku *</label>
+            <textarea
+              id="article-content"
+              v-model="form.content"
+              rows="8"
+              class="cms-textarea"
+              required
+            ></textarea>
+          </div>
+
+          <div class="cms-field">
+            <label for="article-attachment-url" class="cms-field__label">Přílohy</label>
+
+            <div class="cms-upload-row">
+              <input
+                ref="fileInputRef"
+                type="file"
+                style="display: none"
+                accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
+                @change="handleFileUpload"
               />
-            </div>
 
-            <div class="form-group">
-              <label for="subtitle">Podnadpis / Perex (Subtitle) *</label>
-              <input 
-                id="subtitle"
-                v-model="form.subtitle" 
-                type="text" 
-                class="form-input" 
-                placeholder="Stručný úvod nebo shrnutí článku..."
-                required 
-              />
-            </div>
+              <button
+                type="button"
+                class="cms-btn cms-btn--secondary"
+                :disabled="isUploading"
+                @click="fileInputRef?.click()"
+              >
+                <span v-if="isUploading" class="cms-spinner"></span>
+                <span>{{ isUploading ? 'Nahrávám...' : 'Nahrát soubor' }}</span>
+              </button>
 
-            <div class="form-group">
-              <label for="content">Obsah článku (Content) *</label>
-              <textarea 
-                id="content"
-                v-model="form.content" 
-                rows="8" 
-                class="form-input" 
-                placeholder="Podrobný text článku..."
-                required
-              ></textarea>
-            </div>
-
-            <!-- Upload a správa příloh -->
-            <div class="form-group" style="margin-top: 24px;">
-              <label>Přílohy k článku (Upload souborů nebo externí URL)</label>
-              
-              <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;">
-                <input 
-                  type="file" 
-                  ref="fileInputRef" 
-                  style="display: none;" 
-                  accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
-                  @change="handleFileUpload" 
+              <div class="cms-url-group">
+                <input
+                  id="article-attachment-url"
+                  v-model="customUrlInput"
+                  type="text"
+                  class="cms-input"
+                  aria-label="URL přílohy"
+                  @keydown.enter.prevent="addCustomUrl"
                 />
-                
-                <button 
-                  type="button" 
-                  class="button button-outline" 
-                  style="padding: 8px 16px;"
-                  :disabled="isUploading"
-                  @click="fileInputRef.click()"
+                <button
+                  type="button"
+                  class="cms-btn cms-btn--secondary"
+                  @click="addCustomUrl"
                 >
-                  <span v-if="isUploading" class="spinner" style="width: 14px; height: 14px;"></span>
-                  <span v-else>📁 Vybrat soubor (obrázek / PDF)</span>
+                  Přidat URL
                 </button>
+              </div>
+            </div>
 
-                <!-- Možnost zadat URL ručně -->
-                <div style="display: flex; gap: 8px; flex: 1; min-width: 200px;">
-                  <input 
-                    v-model="customUrlInput" 
-                    type="url" 
-                    class="form-input" 
-                    placeholder="nebo vložte přímou URL https://..." 
-                    style="padding: 8px 14px;"
-                    @keydown.enter.prevent="addCustomUrl"
-                  />
-                  <button 
-                    type="button" 
-                    class="button button-secondary" 
-                    style="padding: 8px 14px; font-size: 11px;"
-                    @click="addCustomUrl"
+            <div v-if="form.prilohy.length > 0" class="cms-attachment-list">
+              <div
+                v-for="(url, idx) in form.prilohy"
+                :key="`${url}-${idx}`"
+                class="cms-attachment-item"
+              >
+                <span class="cms-attachment-item__name" :title="url">
+                  {{ getFilename(url) }}
+                </span>
+                <div class="cms-attachment-item__actions">
+                  <a
+                    :href="api.resolveAttachmentUrl(url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="cms-btn cms-btn--ghost cms-btn--sm"
                   >
-                    Přidat
+                    Otevřít
+                  </a>
+                  <button
+                    type="button"
+                    class="cms-btn cms-btn--danger-ghost cms-btn--sm"
+                    @click="removeAttachment(idx)"
+                  >
+                    Odebrat
                   </button>
                 </div>
               </div>
-
-              <!-- Seznam přiložených souborů -->
-              <div v-if="form.prilohy && form.prilohy.length > 0" style="display: flex; flex-direction: column; gap: 8px;">
-                <div 
-                  v-for="(url, idx) in form.prilohy" 
-                  :key="idx" 
-                  style="display: flex; align-items: center; justify-content: space-between; background: var(--lavender); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 14px;"
-                >
-                  <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
-                    <span>📎</span>
-                    <span style="font-size: 13px; font-weight: 600; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                      {{ getFilename(url) }}
-                    </span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 10px;">
-                    <a 
-                      :href="api.resolveAttachmentUrl(url)" 
-                      target="_blank" 
-                      rel="noopener" 
-                      class="button-text"
-                      style="font-size: 11px;"
-                    >
-                      Otevřít ↗
-                    </a>
-                    <button 
-                      type="button" 
-                      class="cms-btn-icon cms-btn-delete" 
-                      style="padding: 4px 10px; font-size: 11px;"
-                      @click="removeAttachment(idx)"
-                    >
-                      Smazat
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div v-else style="font-size: 12px; color: var(--muted); font-style: italic;">
-                Žádné přiložené soubory.
-              </div>
             </div>
-          </form>
-        </div>
-
-        <!-- ZÁLOŽKA 2: ŽIVÝ NÁHLED (PREVIEW) -->
-        <div v-show="activeTab === 'preview'" class="panel-box" style="background: var(--surface);">
-          <div class="eyebrow">
-            <span></span> Náhled publikovaného článku
+            <p v-else class="cms-field__hint" style="margin: 0;">
+              Povolené formáty: JPG, PNG, WebP, PDF, TXT (max. 5 MB).
+            </p>
           </div>
-          <h1 style="font-size: 1.8rem; margin-bottom: 8px;">
-            {{ form.title || 'Zatím nezadaný název článku' }}
-          </h1>
-          <p style="font-size: 14px; font-weight: 700; color: var(--purple); margin-bottom: 20px;">
-            {{ form.subtitle || 'Zatím nezadaný podnadpis' }}
+        </form>
+
+        <!-- Tab 2: Live Preview -->
+        <div v-show="activeTab === 'preview'" class="cms-preview">
+          <h3 v-if="form.title" class="cms-preview__title">
+            {{ form.title }}
+          </h3>
+          <p v-if="form.subtitle" class="cms-preview__subtitle">
+            {{ form.subtitle }}
           </p>
-
-          <div style="font-size: 15px; line-height: 1.7; color: var(--ink); white-space: pre-line; margin-bottom: 24px;">
-            {{ form.content || 'Obsah článku je zatím prázdný...' }}
+          <div v-if="form.content" class="cms-preview__content">
+            {{ form.content }}
           </div>
 
-          <div v-if="form.prilohy && form.prilohy.length > 0" class="notice">
-            <strong>Přílohy k článku ({{ form.prilohy.length }}):</strong>
-            <ul style="margin: 8px 0 0 16px; padding: 0;">
-              <li v-for="(p, i) in form.prilohy" :key="i">
-                {{ getFilename(p) }}
-              </li>
-            </ul>
+          <div v-if="form.prilohy.length > 0" class="cms-preview__files">
+            <strong>Přílohy ({{ form.prilohy.length }}):</strong>
+            <div class="cms-attachment-list" style="margin-top: 8px;">
+              <a
+                v-for="(p, i) in form.prilohy"
+                :key="i"
+                :href="api.resolveAttachmentUrl(p)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="cms-attachment-item"
+              >
+                <span class="cms-attachment-item__name">{{ getFilename(p) }}</span>
+                <span class="cms-muted-text">Otevřít</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Patička modalu s tlačítky -->
       <div class="cms-modal__footer">
-        <button type="button" class="button button-outline" @click="$emit('close')">
-          Zrušit
+        <button type="button" class="cms-btn cms-btn--secondary" @click="$emit('close')">
+          Zavřít
         </button>
-        <button 
-          type="button" 
-          class="button button-primary" 
+        <button
+          v-if="activeTab === 'form'"
+          type="submit"
+          form="article-editor-form"
+          class="cms-btn cms-btn--primary"
           :disabled="isSaving"
-          @click="handleSubmit"
         >
-          <span v-if="isSaving" class="spinner" style="width: 14px; height: 14px; border-top-color: #fff;"></span>
-          <span v-else>{{ isEditing ? 'Uložit úpravy' : 'Publikovat novinku' }}</span>
+          <span v-if="isSaving" class="cms-spinner"></span>
+          <span>{{ isEditing ? 'Uložit změny' : 'Publikovat článek' }}</span>
+        </button>
+        <button
+          v-else
+          type="button"
+          class="cms-btn cms-btn--primary"
+          @click="activeTab = 'form'"
+        >
+          Přejít k úpravě
         </button>
       </div>
     </div>
@@ -218,7 +218,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { api } from '../services/api';
 
 const props = defineProps({
@@ -226,11 +226,15 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  initialTab: {
+    type: String,
+    default: 'form',
+  },
 });
 
 const emit = defineEmits(['close', 'saved']);
 
-const activeTab = ref('form');
+const activeTab = ref(props.initialTab === 'preview' ? 'preview' : 'form');
 const isEditing = ref(false);
 const isSaving = ref(false);
 const isUploading = ref(false);
@@ -245,9 +249,17 @@ const form = reactive({
   prilohy: [],
 });
 
+const modalTitle = computed(() => {
+  if (!isEditing.value) return 'Nový článek';
+  return activeTab.value === 'preview' ? 'Náhled článku' : 'Upravit článek';
+});
+
 watch(
-  () => props.article,
-  (val) => {
+  () => [props.article, props.initialTab],
+  ([val, tab]) => {
+    activeTab.value = tab === 'preview' ? 'preview' : 'form';
+    errorMessage.value = '';
+
     if (val) {
       isEditing.value = true;
       form.title = val.title || '';
@@ -265,14 +277,21 @@ watch(
   { immediate: true }
 );
 
+const onKeydown = (e) => {
+  if (e.key === 'Escape') emit('close');
+};
+
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onUnmounted(() => window.removeEventListener('keydown', onKeydown));
+
 const getFilename = (url) => {
   if (!url) return '';
   const parts = url.split('/');
-  return parts[parts.length - 1];
+  return parts[parts.length - 1] || url;
 };
 
 const handleFileUpload = async (event) => {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
 
   isUploading.value = true;
@@ -282,7 +301,10 @@ const handleFileUpload = async (event) => {
     const url = res.url || `/api/attachments/${res.filename}`;
     form.prilohy.push(url);
   } catch (err) {
-    errorMessage.value = err.response?.data?.details?.file || err.response?.data?.message || 'Chyba při nahrávání souboru.';
+    errorMessage.value =
+      err.response?.data?.details?.file ||
+      err.response?.data?.message ||
+      'Nepodařilo se nahrát soubor.';
   } finally {
     isUploading.value = false;
     if (fileInputRef.value) {
@@ -292,8 +314,21 @@ const handleFileUpload = async (event) => {
 };
 
 const addCustomUrl = () => {
-  if (!customUrlInput.value.trim()) return;
-  form.prilohy.push(customUrlInput.value.trim());
+  const val = customUrlInput.value.trim();
+  if (!val) return;
+
+  const isSafe =
+    val.startsWith('https://') ||
+    val.startsWith('http://') ||
+    val.startsWith('/api/attachments/');
+
+  if (!isSafe) {
+    errorMessage.value = 'URL musí začínat na https://, http:// nebo /api/attachments/.';
+    return;
+  }
+
+  errorMessage.value = '';
+  form.prilohy.push(val);
   customUrlInput.value = '';
 };
 

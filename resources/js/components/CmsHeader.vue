@@ -1,27 +1,30 @@
 <template>
   <header class="cms-header">
     <div class="cms-header__inner">
-      <router-link to="/" class="cms-brand">
-        <div class="cms-brand__logo">📰</div>
-        <div>
-          <div class="cms-brand__title">IP_<span>CMS</span></div>
-          <span class="cms-brand__subtitle">Redakční systém novinek</span>
-        </div>
-      </router-link>
+      <div class="cms-header__left">
+        <router-link to="/" class="cms-brand">
+          <span class="cms-brand__mark" aria-hidden="true">IP</span>
+          <span class="cms-brand__name">IP_<span>CMS</span></span>
+        </router-link>
 
-      <div class="cms-user-bar">
-        <div class="cms-user-pill">
-          <span class="status-dot"></span>
-          <span>Redaktor: <strong>{{ user || 'admin' }}</strong></span>
-        </div>
+        <nav class="cms-nav" aria-label="Hlavní navigace">
+          <router-link to="/" class="cms-nav__link">Novinky</router-link>
+          <router-link to="/zvirata" class="cms-nav__link">Odchycené kočky</router-link>
+          <router-link to="/uzivatele" class="cms-nav__link">Uživatelé</router-link>
+        </nav>
+      </div>
 
-        <button 
-          type="button" 
-          class="button button-outline" 
-          style="padding: 7px 16px; font-size: 11px;"
+      <div class="cms-header__right">
+        <span class="cms-user-label">
+          Přihlášen: <strong>{{ user || 'admin' }}</strong>
+        </span>
+
+        <button
+          type="button"
+          class="cms-btn cms-btn--secondary cms-btn--sm"
           @click="handleLogout"
         >
-          Odhlásit se <span>→</span>
+          Odhlásit se
         </button>
       </div>
     </div>

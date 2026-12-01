@@ -10,7 +10,6 @@ use App\Services\AnimalScraperService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Http\Response;
 use RuntimeException;
 
 /**
@@ -71,16 +70,5 @@ class ScrapedAnimalsController extends Controller
         return response()->json(array_merge([
             'message' => 'Scraping completed successfully.',
         ], $summary), 200);
-    }
-
-    /**
-     * DELETE /api/zvirata/{animal}
-     * Deletes a scraped animal record and returns 204 No Content.
-     */
-    public function destroy(ScrapedAnimal $animal): Response
-    {
-        $animal->delete();
-
-        return response()->noContent();
     }
 }

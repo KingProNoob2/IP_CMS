@@ -1,21 +1,56 @@
+# Dependencies
 /node_modules
+/vendor
+
+# Laravel build, runtime & storage outputs
 /public/build
 /public/hot
 /public/storage
 /storage/*.key
-/vendor
+/storage/pail
+/bootstrap/cache/*.php
+
+# Environment & credentials
 .env
-.env.backup
-.env.production
+.env.*
+!.env.example
+auth.json
+credentials.json
+
+# Local databases & runtime data
+/database/*.sqlite
+/database/*.sqlite-journal
+/database/*.sqlite-shm
+/database/*.sqlite-wal
+/data/
+
+# Testing, coverage & caches
+/.phpunit.cache
 .phpunit.result.cache
+/coverage
+/.vite
+
+# Package manager logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Homestead & IDE / editor files
 Homestead.json
 Homestead.yaml
-auth.json
-npm-debug.log
-yarn-error.log
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+*.swp
+*.swo
+*~
+
+# OS metadata
 .DS_Store
-credentials.json
-data/
-skills/
-database/*.sqlite
-database/*.sqlite-journal
+Thumbs.db
+
+# Local agent skills
+/skills/

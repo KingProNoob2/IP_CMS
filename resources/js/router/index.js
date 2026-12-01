@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import CmsDashboardView from '../views/CmsDashboardView.vue';
+import AnimalsView from '../views/AnimalsView.vue';
+import UsersView from '../views/UsersView.vue';
 import LoginView from '../views/LoginView.vue';
 
 const routes = [
@@ -7,7 +9,19 @@ const routes = [
     path: '/',
     name: 'cms.dashboard',
     component: CmsDashboardView,
-    meta: { requiresAuth: true, title: 'Přehled článků — IP_CMS' },
+    meta: { requiresAuth: true, title: 'Novinky — IP_CMS' },
+  },
+  {
+    path: '/zvirata',
+    name: 'cms.animals',
+    component: AnimalsView,
+    meta: { requiresAuth: true, title: 'Odchycené kočky — IP_CMS' },
+  },
+  {
+    path: '/uzivatele',
+    name: 'cms.users',
+    component: UsersView,
+    meta: { requiresAuth: true, title: 'Uživatelé — IP_CMS' },
   },
   {
     path: '/login',

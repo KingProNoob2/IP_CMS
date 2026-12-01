@@ -1,15 +1,14 @@
 import axios from 'axios';
 
-// Protože frontend běží přímo v Laravelu, voláme relativní URL '/api'
 const apiClient = axios.create({
   baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
-    'Accept': 'application/json',
+    Accept: 'application/json',
   },
 });
 
-// Automatické přidání Sanctum Bearer tokenu
+// Attach Sanctum Bearer token to every outgoing request
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('cms_auth_token');
   if (token) {
@@ -18,7 +17,7 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Globální zachycení 401 (neplatný token)
+// Clear stale credentials on 401 so App.vue redirects to /login
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -34,7 +33,7 @@ apiClient.interceptors.response.use(
 );
 
 export const api = {
-  // Autentizace
+  // Authentication
   async login(username, password) {
     const res = await apiClient.post('/auth/login', { username, password });
     if (res.data?.token) {
@@ -49,7 +48,7 @@ export const api = {
     try {
       await apiClient.post('/auth/logout');
     } catch {
-      // Ignorovat chybu sítě při odhlášení
+      // Ignore network or already-expired token errors on logout
     } finally {
       localStorage.removeItem('cms_auth_token');
       localStorage.removeItem('cms_auth_user');
@@ -57,7 +56,7 @@ export const api = {
     }
   },
 
-  // Novinky
+  // Novinky (News)
   async getNovinky() {
     const res = await apiClient.get('/novinky');
     return res.data;
@@ -91,11 +90,49 @@ export const api = {
   },
 
   async deleteNovinka(uid) {
-    const res = await apiClient.delete(`/novinky/${uid}`);
+    await apiClient.delete(`/novinky/${uid}`);
+  },
+
+  // Scraped Animals (read-only mirror from frydekmistek.cz)
+  async getAnimals(search = '') {
+    const params = {};
+    if (search.trim()) {
+      params.search = search.trim();
+    }
+    const res = await apiClient.get('/zvirata', { params });
     return res.data;
   },
 
-  // Upload příloh
+  async scrapeAnimals({ pages = 1, downloadImages = true } = {}) {
+    const res = await apiClient.post('/zvirata/scrape', {
+      pages,
+      download_images: downloadImages,
+    });
+    return res.data;
+  },
+
+  // Users Management
+  async getUsers() {
+    const res = await apiClient.get('/users');
+    return res.data?.users || [];
+  },
+
+  async createUser(username, password) {
+    const res = await apiClient.post('/users', { username, password });
+    return res.data;
+  },
+
+  async updateUserPassword(username, password) {
+    const res = await apiClient.put(`/users/${encodeURIComponent(username)}`, { password });
+    return res.data;
+  },
+
+  async deleteUser(username) {
+    const res = await apiClient.delete(`/users/${encodeURIComponent(username)}`);
+    return res.data;
+  },
+
+  // Attachments
   async uploadAttachment(file) {
     const formData = new FormData();
     formData.append('file', file);

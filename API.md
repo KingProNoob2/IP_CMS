@@ -4,9 +4,11 @@ Base URL (local development): `http://127.0.0.1:8000`
 
 All API responses return `Content-Type: application/json` with unescaped UTF-8 (`JSON_UNESCAPED_UNICODE`) so Czech diacritics are preserved verbatim.
 
+Cross-origin requests (CORS) are enabled on `/api/*` via `config/cors.php` (`Access-Control-Allow-Origin: *`), allowing external websites outside the CMS to fetch public endpoints directly from the browser.
+
 ## Authentication (Laravel Sanctum)
 
-- Public endpoints (`GET /api/novinky`, `GET /api/zvirata`, `GET /api/attachments/{filename}`, `POST /api/auth/login`) do not require a token.
+- Public endpoints (`GET /api/novinky`, `GET /api/novinky/{uid}`, `GET /api/zvirata`, `GET /api/zvirata/{uid}`, `GET /api/attachments/{filename}`, `POST /api/auth/login`) do not require a token.
 - Protected endpoints (`POST`, `PUT`, `DELETE`, and all `/api/users` routes) require a Sanctum Bearer token:
   ```
   Authorization: Bearer <token>
@@ -86,7 +88,16 @@ Animals are scraped automatically (full text + all full-resolution pictures) fro
 | `GET` | `/api/zvirata` | Public | List scraped animals ordered by `capture_date` DESC; supports `?search=` and `?limit=` |
 | `GET` | `/api/zvirata/{uid}` | Public | Get a single scraped animal by UUID |
 | `POST` | `/api/zvirata/scrape` | Bearer | Trigger scraper (`pages`: 1-25, `download_images`: true/false) |
-| `DELETE` | `/api/zvirata/{uid}` | Bearer | Delete a scraped animal record (`204 No Content`) |
+
+### Fetching from an External Website (Outside the CMS)
+
+`GET /api/zvirata`, `GET /api/zvirata/{uid}`, and `GET /api/attachments/{filename}` are public and CORS-enabled. The `images` array contains full absolute URLs so external sites can render photos directly:
+
+```js
+const response = await fetch('http://127.0.0.1:8000/api/zvirata');
+const animals = await response.json();
+// animals[0].images[0] -> "http://127.0.0.1:8000/api/attachments/scraped-....jpg"
+```
 
 ### Trigger Scrape Example
 
@@ -120,7 +131,7 @@ Response (`200 OK`):
   "title": "Odchyt 06. 11. 2026: (E.č. 1385/26, samec)",
   "content": "nalezen v ul. Na Aleji, Frýdek",
   "capture_date": "2026-11-06",
-  "images": ["/api/attachments/scraped-a1b2c3...jpg"],
+  "images": ["http://127.0.0.1:8000/api/attachments/scraped-a1b2c3...jpg"],
   "source_images": ["https://www.frydekmistek.cz/wp-content/uploads/2026/11/fb-img-1794421196812.jpg"],
   "scraped_at": "2026-11-24 12:40:00"
 }
@@ -160,7 +171,7 @@ curl -X POST http://127.0.0.1:8000/api/attachments \
 
 ### Download (`GET /api/attachments/{filename}`, public)
 
-Streams the stored file with `X-Content-Type-Options: nosniff`. Plain text files (`text/plain`) also set `Content-Disposition: attachment` to prevent inline execution.
+Streams the stored file with `X-Content-Type-Options: nosniff` and CORS headers. Plain text files (`text/plain`) also set `Content-Disposition: attachment` to prevent inline execution.
 
 ---
 

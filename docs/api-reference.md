@@ -2,13 +2,14 @@
 
 All endpoints live under `/api` and return `application/json` encoded with `JSON_UNESCAPED_UNICODE` (preserving Czech diacritics).
 
-## Common Headers
+## Common Headers & CORS
 
 - Requests with JSON bodies should include:
   - `Content-Type: application/json`
   - `Accept: application/json`
 - Protected routes require:
   - `Authorization: Bearer <token>`
+- CORS is enabled for `/api/*` via `config/cors.php` (`Access-Control-Allow-Origin: *`), allowing external websites outside the CMS to call public endpoints (`GET /api/zvirata`, `GET /api/zvirata/{uid}`, `GET /api/novinky`, `GET /api/attachments/{filename}`) directly from client-side JavaScript.
 
 ---
 
@@ -102,9 +103,9 @@ Deletes the article and returns `204 No Content`, or `404 Not Found`.
 
 Scraped from `https://www.frydekmistek.cz/magistrat/mestska-policie/odchyceni-psi-a-kocky/odchycene-kocky/`.
 
-### `GET /api/zvirata` (Public)
+### `GET /api/zvirata` (Public, CORS-enabled)
 
-Returns scraped animals ordered by `capture_date` descending, then `scraped_at` descending.
+Returns scraped animals ordered by `capture_date` descending, then `scraped_at` descending. Accessible without authentication from external websites outside the CMS.
 
 Optional query parameters:
 - `search`: case-insensitive keyword filter matching `title` or `content`
@@ -118,13 +119,15 @@ Response item schema:
   "title": "Odchyt 06. 11. 2026: (E.č. 1385/26, samec)",
   "content": "nalezen v ul. Na Aleji, Frýdek",
   "capture_date": "2026-11-06",
-  "images": ["/api/attachments/scraped-a1b2c3...jpg"],
+  "images": ["http://127.0.0.1:8000/api/attachments/scraped-a1b2c3...jpg"],
   "source_images": ["https://www.frydekmistek.cz/wp-content/uploads/2026/11/fb-img-1794421196812.jpg"],
   "scraped_at": "2026-11-24 12:40:00"
 }
 ```
 
-### `GET /api/zvirata/{uid}` (Public)
+Note: `images` always returns full absolute URLs so external sites on other origins can render the images directly.
+
+### `GET /api/zvirata/{uid}` (Public, CORS-enabled)
 
 Returns a single scraped animal record or `404 Not Found`.
 
@@ -159,10 +162,6 @@ Responses:
   ```
 - `422 Unprocessable Entity`: Invalid `pages` or `download_images` value.
 - `502 Bad Gateway`: Upstream site could not be fetched.
-
-### `DELETE /api/zvirata/{uid}` (Protected)
-
-Deletes a scraped animal record and returns `204 No Content`, or `404 Not Found`.
 
 ---
 
@@ -232,13 +231,14 @@ Response (`201 Created`, header `Location: /api/attachments/{filename}`):
 }
 ```
 
-### `GET /api/attachments/{filename}` (Public)
+### `GET /api/attachments/{filename}` (Public, CORS-enabled)
 
 Serves both manually uploaded attachments and locally cached scraped animal pictures (`scraped-<sha256>.<ext>`). Route regex restricts `{filename}` to `[A-Za-z0-9._-]+`, and the controller applies `basename()`.
 
 Response headers:
 - `Content-Type`: detected MIME type
 - `X-Content-Type-Options: nosniff`
+- `Access-Control-Allow-Origin: *`
 - `Content-Disposition: attachment` for `text/plain`; `inline` for images/PDFs.
 
 Returns `404 Not Found` if the file does not exist.

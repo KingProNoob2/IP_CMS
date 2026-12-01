@@ -182,9 +182,10 @@ HTML;
         );
         $list->assertSee('nalezena v ul. Na Aleji, Frýdek', false);
 
-        // Verify downloaded picture is served via GET /api/attachments/{filename}
+        // Verify downloaded picture is returned as a full absolute URL and served via GET /api/attachments/{filename}
         $localImageUrl = $animals[0]['images'][0];
-        $this->assertStringStartsWith('/api/attachments/scraped-', $localImageUrl);
+        $this->assertStringStartsWith('http', $localImageUrl);
+        $this->assertStringContainsString('/api/attachments/scraped-', $localImageUrl);
         $this->get($localImageUrl)
             ->assertStatus(200)
             ->assertHeader('X-Content-Type-Options', 'nosniff');
@@ -211,18 +212,67 @@ HTML;
             ->assertJsonCount(1)
             ->assertJsonPath('0.capture_date', '2026-10-13');
 
-        // Single record GET + DELETE
+        // Single record GET works, and DELETE is not allowed on external scraped records
         $uid = $animals[0]['uid'];
         $this->getJson('/api/zvirata/'.$uid)
             ->assertStatus(200)
             ->assertJson(['uid' => $uid]);
 
         $this->deleteJson('/api/zvirata/'.$uid)
-            ->assertStatus(204);
+            ->assertStatus(405)
+            ->assertJson(['error' => 'method_not_allowed']);
+    }
 
-        $this->getJson('/api/zvirata/'.$uid)
-            ->assertStatus(404)
-            ->assertJson(['error' => 'not_found']);
+    public function test_animal_list_and_images_are_publicly_accessible_from_external_origins(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('attachments/scraped-public-cat.png', $this->fakePngBytes());
+
+        $animal = ScrapedAnimal::create([
+            'source_url' => 'https://www.frydekmistek.cz/odchycene-kocky/public-cat/',
+            'title' => 'Odchyt 10. 11. 2026: (E.č. 1400/26, samice)',
+            'content' => 'nalezena u nádraží, Frýdek',
+            'capture_date' => '2026-11-10',
+            'images' => ['/api/attachments/scraped-public-cat.png'],
+            'source_images' => ['https://www.frydekmistek.cz/wp-content/uploads/2026/11/public-cat.png'],
+            'scraped_at' => now(),
+        ]);
+
+        $originHeaders = ['Origin' => 'https://external-website.cz'];
+
+        // Preflight CORS check for external browser requests
+        $this->withHeaders([
+            'Origin' => 'https://external-website.cz',
+            'Access-Control-Request-Method' => 'GET',
+        ])->options('/api/zvirata')
+            ->assertStatus(204)
+            ->assertHeader('Access-Control-Allow-Origin', '*');
+
+        // Public unauthenticated list request with Origin header returns absolute image URLs and CORS header
+        $listResponse = $this->withHeaders($originHeaders)
+            ->getJson('/api/zvirata');
+
+        $listResponse->assertStatus(200)
+            ->assertHeader('Access-Control-Allow-Origin', '*')
+            ->assertJsonCount(1);
+
+        $imageUrl = $listResponse->json('0.images.0');
+        $this->assertStringStartsWith('http', $imageUrl);
+        $this->assertStringEndsWith('/api/attachments/scraped-public-cat.png', $imageUrl);
+
+        // Public unauthenticated detail endpoint with Origin header
+        $this->withHeaders($originHeaders)
+            ->getJson('/api/zvirata/'.$animal->uid)
+            ->assertStatus(200)
+            ->assertHeader('Access-Control-Allow-Origin', '*')
+            ->assertJsonPath('uid', $animal->uid);
+
+        // Public unauthenticated image attachment endpoint with Origin header
+        $this->withHeaders($originHeaders)
+            ->get($imageUrl)
+            ->assertStatus(200)
+            ->assertHeader('Access-Control-Allow-Origin', '*')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_scrape_artisan_command_succeeds(): void

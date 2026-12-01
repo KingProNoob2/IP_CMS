@@ -37,9 +37,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/novinky/{novinka}', [NovinkyController::class, 'update']);
     Route::delete('/novinky/{novinka}', [NovinkyController::class, 'destroy']);
 
-    // Zvirata Scraper (trigger scrape & delete records)
+    // Zvirata Scraper (read-only external source; only trigger sync)
     Route::post('/zvirata/scrape', [ScrapedAnimalsController::class, 'scrape']);
-    Route::delete('/zvirata/{animal}', [ScrapedAnimalsController::class, 'destroy']);
 
     // Attachments (Upload)
     Route::post('/attachments', [AttachmentController::class, 'upload']);

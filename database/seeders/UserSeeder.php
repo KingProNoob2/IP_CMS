@@ -16,7 +16,7 @@ class UserSeeder extends Seeder
             ['username' => 'admin'],
             [
                 'name' => 'Administrator',
-                'email' => 'admin@example.com',
+                'email' => null,
                 'password' => env('ADMIN_DEFAULT_PASSWORD', 'password123'),
             ]
         );

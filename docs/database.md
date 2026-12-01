@@ -74,7 +74,7 @@ Stores animals scraped from Frydek-Mistek Municipal Police (`frydekmistek.cz`). 
 | `title` | `VARCHAR(500)` | `NOT NULL` | Full title from the listing/detail page |
 | `content` | `TEXT` | `NOT NULL` | All extracted text lines from the animal's detail page |
 | `capture_date` | `DATE` | Nullable, indexed | Date parsed from title (e.g. `Odchyt 07. 11. 2026` -> `2026-11-07`) |
-| `images` | `JSON` | `NOT NULL` | Array of locally cached `/api/attachments/scraped-...` URLs (or remote URLs if downloaded disabled) |
+| `images` | `JSON` | `NOT NULL` | Array of stored `/api/attachments/scraped-...` paths (resolved to full absolute URLs by `ScrapedAnimalResource`) |
 | `source_images` | `JSON` | `NOT NULL` | Array of original full-resolution URLs from `frydekmistek.cz` |
 | `scraped_at` | `DATETIME` | `NOT NULL`, indexed | UTC timestamp of the last scrape |
 
@@ -83,5 +83,4 @@ Stores animals scraped from Frydek-Mistek Municipal Police (`frydekmistek.cz`). 
 ## Seeders (`database/seeders/`)
 
 - `UserSeeder`: Creates the default `admin` user (password from `ADMIN_DEFAULT_PASSWORD` or `password123`) using `firstOrCreate`.
-- `NovinkySeeder`: Seeds sample Czech news articles when the `novinky` table is empty.
-- `DatabaseSeeder`: Runs `UserSeeder` and `NovinkySeeder`. Animals are populated via `php artisan scrape:animals` or `POST /api/zvirata/scrape`.
+- `DatabaseSeeder`: Runs `UserSeeder`. News articles are created through the CMS/API, and animals are populated via `php artisan scrape:animals` or `POST /api/zvirata/scrape`.

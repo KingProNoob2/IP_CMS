@@ -1,49 +1,42 @@
-# Setup & TestingTesting Guide
+# Setup & Testing Guide
 
 ## Prerequisites
 
-- **PHP 8.2+2+** withwith extensions: `pdo_mysql`, `pdo_sqlite` (for PHPUnit), `mbstring`, `fileinfo`, `openssl`, `tokenizer`, `xml`, `ctype`,, `pdo_sqlite` (for PHPUnit), `mbstring`, `fileinfo`, `openssl`, `dom`, `libxml`, `tokenizer`, `xml`, `ctype`, `json`
+- **PHP 8.2+** with extensions: `pdo_mysql`, `pdo_sqlite` (for PHPUnit), `mbstring`, `fileinfo`, `openssl`, `dom`, `libxml`, `tokenizer`, `xml`, `ctype`, `json`
 - **Composer 2+**
-- **MySQL 88.00+** (or(or MariaDB 10.66+))
+- **Node.js 20+** and **npm** (for building the Vue 3 + Vite frontend)
+- **MySQL 8.0+** (or MariaDB 10.6+)
 
-## Installation## Installation
+## Installation
 
-1. **Install**Install PHPPHP dependencies**dependencies**:
+1. **Install backend and frontend dependencies**:
    ```bash
-   composercomposer installinstall
+   composer install
+   npm install
    ```
 
-2. **Create**Create andand configureconfigure `.env`**`.env`**:
+2. **Create and configure `.env`**:
    ```bash
    cp .env.example .env
    php artisan key:generate
    ```
 
-      Update the database credentials in `.env`:
+   Update the database credentials in `.env`:
    ```env
-   DB_CONNECTION=mysqlenv
    DB_CONNECTION=mysql
    DB_HOST=127.0.0.1
    DB_PORT=3306
-   DB_DATABASEDB_DATABASE=app_db
-   DB_USERNAMEDB_USERNAME=your_mysql_useryour_mysql_user
-   DB_PASSWORDDB_PASSWORD=your_mysql_passwordyour_mysql_password
+   DB_DATABASE=app_db
+   DB_USERNAME=your_mysql_user
+   DB_PASSWORD=your_mysql_password
    ```
 
    Optional: override the default seeded admin password before seeding:
    ```env
    ADMIN_DEFAULT_PASSWORD=your_secure_password
-   ```   Optional: override the default seeded admin password before seeding:
-   ```env
-   ADMIN_DEFAULT_PASSWORD=your_secure_password
    ```
 
-33. **Create**Create the MySQL database**:
-   ```sql
-   CREATE DATABASE IF NOT EXISTS app_db
-     CHARACTER SET utf8mb4
-     COLLATE utf8mb4_unicode_ci;
-   ```the MySQL database**:
+3. **Create the MySQL database**:
    ```sql
    CREATE DATABASE IF NOT EXISTS app_db
      CHARACTER SET utf8mb4
@@ -55,18 +48,9 @@
    php artisan migrate --seed
    ```
 
-   To run only a specific seeder:
+5. **Build the Vue 3 frontend assets**:
    ```bash
-   php artisan db:seed --class=UserSeeder
-   php artisan db:seed --class=NovinkySeeder
-   php artisan db:seed --class=ZvirataSeeder
-   ```
-
-## Running the Development Server
-
-4. **Run migrations and seeders**:
-   ```bash
-   php artisan migrate --seed
+   npm run build
    ```
 
 ## Running the Animal Scraper
@@ -87,41 +71,41 @@ php artisan scrape:animals --all
 php artisan scrape:animals --pages=1 --no-images
 ```
 
-ByYou default,can Laravelalso listenstrigger atscraping `httpoverHTTP as an authenticated user://127.0.0.1:8000`. Inspect registered routes at any time with:
-
-
+You can also trigger scraping from the web interface (`/zvirata` -> **Stáhnout z webu**) or via the API:
 
 ```bash
-curl artisan route:list --path=api-X POST http://1270.0.1:8000/api/zvirata/scrape \
+curl -X POST http://127.0.0.1:8000/api/zvirata/scrape \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
   -d '{"pages": 1, "download_images": true}'
 ```
 
-## Running TestsTo run the scheduled daily scrape automatically (`routes/console.php`), run Laravel's scheduler via cron:
+To run the scheduled daily scrape automatically (`routes/console.php`), run Laravel's scheduler via cron:
 
-###```cron
-* * * * * cd /path/to/IP_CMS && php artisanartisan testschedulerun>>/dev/null 2>&1
+```cron
+* * * * * cd /path/to/IP_CMS && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-### 2. Live cURL Integration Test (`tests/api.sh`)## Running the Development Server
+## Running the Development Server
+
+Start Laravel (serves both the Vue 3 admin UI and `/api/*`):
 
 ```bash
 php artisan serve
 ```
 
-By default, Laravel listens at `http://127.0.0.1:8000`. Inspect registered routes at any time with:
+For frontend hot-reload during development, also run Vite in a second terminal:
 
 ```bash
-php artisan route:list --path=api
+npm run dev
 ```
 
 ## Running Tests
 
-### 1. Automated PHPUnit Feature Tests (Recommended)
+### 1. Automated PHPUnit Feature Tests
 
-Runs all test suites (`AuthTest`, `NovinkyTest`, `AnimalScraperTest`, `UserTest`, `AttachmentTest`, `SeederTest`) offline against an isolated SQLite `:memory:` database, faked HTTP responses, and fake filesystem storage:
+Runs all test suites (`AuthTest`, `NovinkyTest`, `AnimalScraperTest`, `UserTest`, `AttachmentTest`, `SeederTest`, `ExampleTest`) offline against SQLite `:memory:` and faked HTTP/Storage:
 
 ```bash
 php artisan test
@@ -129,18 +113,10 @@ php artisan test
 
 ### 2. Live cURL Integration Test (`tests/api.sh`)
 
-Tests a live running server over HTTP (including a live 1-page scrape):
-
 ```bash
 # Terminal 1
 php artisan serve --port=8000
 
 # Terminal 2
 ./tests/api.sh
-```
-
-You can override the target URL or credentials via environment variables:
-
-```bash
-BASE_URL=http://127.0.0.1:8000 ADMIN_USER=admin ADMIN_PASS=password123 ./tests/api.sh
 ```

@@ -12,17 +12,19 @@ class SeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_database_seeder_populates_admin_and_novinky(): void
+    public function test_database_seeder_populates_admin_without_placeholder_content(): void
     {
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertTrue(User::where('username', 'admin')->exists());
-        $this->assertGreaterThanOrEqual(2, Novinka::count());
+        $admin = User::where('username', 'admin')->first();
+        $this->assertNotNull($admin);
+        $this->assertNull($admin->email);
+        $this->assertSame(0, Novinka::count());
 
         // Verify seeded admin can authenticate
         $this->postJson('/api/auth/login', [
             'username' => 'admin',
-            'password' => env('ADMIN_DEFAULT_PASSWORDADMIN_DEFAULT_PASSWORD', 'password123'),
+            'password' => env('ADMIN_DEFAULT_PASSWORD', 'password123'),
         ])->assertStatus(200)
             ->assertJsonStructure(['message', 'token', 'user']);
     }
