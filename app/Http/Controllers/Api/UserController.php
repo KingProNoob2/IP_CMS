@@ -8,9 +8,10 @@ use App\Http\Requests\UpdateUserRequest;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Manages CMS user accounts stored in MySQL (passwords automatically hashed by Eloquent cast).
+ * Manages CMS user accounts stored in the database (passwords automatically hashed by Eloquent cast).
  */
 class UserController extends Controller
 {
@@ -77,15 +78,27 @@ class UserController extends Controller
 
     /**
      * PUT /api/users/{user}
-     * Updates an existing user's password (resolved by username via Route Model Binding).
+     * Updates an existing user's password and revokes compromised/other Sanctum Bearer tokens.
      */
     public function update(UpdateUserRequest $request, User $user): JsonResponse
     {
         $validated = $request->validated();
 
-        $user->update([
-            'password' => $validated['password'],
-        ]);
+        DB::transaction(function () use ($request, $user, $validated): void {
+            $user->update([
+                'password' => $validated['password'],
+            ]);
+
+            $actor = $request->user();
+            if ($actor && $actor->is($user)) {
+                $currentTokenId = $actor->currentAccessToken()?->getKey();
+                $user->tokens()
+                    ->when($currentTokenId !== null, fn ($query) => $query->whereKeyNot($currentTokenId))
+                    ->delete();
+            } else {
+                $user->tokens()->delete();
+            }
+        });
 
         return response()->json([
             'message' => 'Password updated successfully',
@@ -96,18 +109,41 @@ class UserController extends Controller
     /**
      * DELETE /api/users/{user}
      * Deletes a user account and immediately revokes all their active Sanctum Bearer tokens.
+     * Prevents deleting the currently authenticated user or the final remaining account.
      */
-    public function destroy(User $user): JsonResponse
+    public function destroy(Request $request, User $user): JsonResponse
     {
-        $username = $user->username;
+        if ($request->user()?->is($user)) {
+            return response()->json([
+                'error' => 'conflict',
+                'message' => 'You cannot delete your own account.',
+            ], 409);
+        }
 
-        // Revoke all Sanctum tokens belonging to this user before deleting
-        $user->tokens()->delete();
-        $user->delete();
+        $deletedUsername = DB::transaction(function () use ($user): ?string {
+            if (User::query()->lockForUpdate()->count() <= 1) {
+                return null;
+            }
+
+            $username = $user->username;
+
+            // Revoke all Sanctum tokens belonging to this user before deleting
+            $user->tokens()->delete();
+            $user->delete();
+
+            return $username;
+        });
+
+        if ($deletedUsername === null) {
+            return response()->json([
+                'error' => 'conflict',
+                'message' => 'Cannot delete the last remaining user account.',
+            ], 409);
+        }
 
         return response()->json([
             'message' => 'User deleted successfully',
-            'user' => $username,
+            'user' => $deletedUsername,
         ], 200);
     }
 }

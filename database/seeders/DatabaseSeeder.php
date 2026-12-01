@@ -11,11 +11,9 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database.
+     *
+     * No default users or placeholder content are hardcoded; the first
+     * administrator account is created via the first-run setup wizard (/setup).
      */
-    public function run(): void
-    {
-        $this->call([
-            UserSeeder::class,
-        ]);
-    }
+    public function run(): void {}
 }

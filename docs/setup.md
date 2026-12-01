@@ -21,19 +21,20 @@
    php artisan key:generate
    ```
 
-   Update the database credentials in `.env`:
+   Update the database and deployment settings in `.env`:
    ```env
+   APP_ENV=production
+   APP_DEBUG=false
+   APP_URL=https://cms.example.cz
+   TRUSTED_HOSTS=
+   SANCTUM_EXPIRATION=480
+
    DB_CONNECTION=mysql
    DB_HOST=127.0.0.1
    DB_PORT=3306
    DB_DATABASE=app_db
    DB_USERNAME=your_mysql_user
    DB_PASSWORD=your_mysql_password
-   ```
-
-   Optional: override the default seeded admin password before seeding:
-   ```env
-   ADMIN_DEFAULT_PASSWORD=your_secure_password
    ```
 
 3. **Create the MySQL database**:
@@ -43,15 +44,21 @@
      COLLATE utf8mb4_unicode_ci;
    ```
 
-4. **Run migrations and seeders**:
+4. **Run migrations**:
    ```bash
-   php artisan migrate --seed
+   php artisan migrate
    ```
 
 5. **Build the Vue 3 frontend assets**:
    ```bash
    npm run build
    ```
+
+6. **Start the server and complete the first-run setup wizard**:
+   ```bash
+   php artisan serve
+   ```
+   Open `http://127.0.0.1:8000` in your browser. You will be redirected to `/setup` to create your initial administrator account (password `8`–`128` characters) and optionally download the first batch of captured cats.
 
 ## Running the Animal Scraper
 
@@ -71,7 +78,7 @@ php artisan scrape:animals --all
 php artisan scrape:animals --pages=1 --no-images
 ```
 
-You can also trigger scraping from the web interface (`/zvirata` -> **Stáhnout z webu**) or via the API:
+You can also trigger scraping from the first-run wizard, from the web interface (`/zvirata` -> **Stáhnout z webu**), or via the API:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/zvirata/scrape \
@@ -87,7 +94,7 @@ To run the scheduled daily scrape automatically (`routes/console.php`), run Lara
 * * * * * cd /path/to/IP_CMS && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-## Running the Development Server
+## Running in Development
 
 Start Laravel (serves both the Vue 3 admin UI and `/api/*`):
 
@@ -101,17 +108,25 @@ For frontend hot-reload during development, also run Vite in a second terminal:
 npm run dev
 ```
 
-## Running Tests
+## Running Tests & Security Checks
 
-### 1. Automated PHPUnit Feature Tests
+### 1. Automated PHPUnit Feature & Security Tests
 
-Runs all test suites (`AuthTest`, `NovinkyTest`, `AnimalScraperTest`, `UserTest`, `AttachmentTest`, `SeederTest`, `ExampleTest`) offline against SQLite `:memory:` and faked HTTP/Storage:
+Runs all test suites (`AuthTest`, `NovinkyTest`, `AnimalScraperTest`, `UserTest`, `AttachmentTest`, `SetupWizardTest`, `SecurityHardeningTest`, `ExampleTest`) offline against SQLite `:memory:` and faked HTTP/Storage:
 
 ```bash
 php artisan test
 ```
 
-### 2. Live cURL Integration Test (`tests/api.sh`)
+### 2. Code Style & Dependency Audits
+
+```bash
+./vendor/bin/pint --test
+composer audit
+npm audit
+```
+
+### 3. Live cURL Integration Test (`tests/api.sh`)
 
 ```bash
 # Terminal 1

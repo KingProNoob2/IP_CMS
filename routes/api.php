@@ -4,14 +4,19 @@ use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\NovinkyController;
 use App\Http\Controllers\Api\ScrapedAnimalsController;
+use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
 // ==========================================
-// 1. Authentication Routes
+// 1. First-Run Setup & Authentication Routes
 // ==========================================
-Route::post('/auth/login', [AuthController::class, 'login'])
+Route::get('/setup/status', [SetupController::class, 'status']);
+Route::post('/setup', [SetupController::class, 'store'])
     ->middleware('throttle:10,1');
+
+Route::post('/auth/login', [AuthController::class, 'login'])
+    ->middleware('throttle:login');
 
 // ==========================================
 // 2. Public Read Endpoints (GET is open)
@@ -38,10 +43,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/novinky/{novinka}', [NovinkyController::class, 'destroy']);
 
     // Zvirata Scraper (read-only external source; only trigger sync)
-    Route::post('/zvirata/scrape', [ScrapedAnimalsController::class, 'scrape']);
+    Route::post('/zvirata/scrape', [ScrapedAnimalsController::class, 'scrape'])
+        ->middleware('throttle:scrape');
 
     // Attachments (Upload)
-    Route::post('/attachments', [AttachmentController::class, 'upload']);
+    Route::post('/attachments', [AttachmentController::class, 'upload'])
+        ->middleware('throttle:uploads');
 
     // Users / Credentials Management
     Route::get('/users', [UserController::class, 'index']);

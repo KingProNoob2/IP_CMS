@@ -8,22 +8,33 @@ use App\Http\Requests\UpdateNovinkaRequest;
 use App\Http\Resources\NovinkaResource;
 use App\Models\Novinka;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
 /**
- * REST Controller for Novinky (News) backed by Eloquent + MySQL.
+ * REST Controller for Novinky (News) backed by Eloquent.
  */
 class NovinkyController extends Controller
 {
+    private const DEFAULT_LIMIT = 200;
+
+    private const MAX_LIMIT = 200;
+
     /**
      * GET /api/novinky
-     * Lists all news articles, newest first.
+     * Lists news articles, newest first (bounded to prevent unbounded table dumps).
      */
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
+        $rawLimit = $request->query('limit');
+        $limit = is_numeric($rawLimit) && (int) $rawLimit > 0
+            ? min((int) $rawLimit, self::MAX_LIMIT)
+            : self::DEFAULT_LIMIT;
+
         $articles = Novinka::query()
             ->orderByDesc('timestamp')
+            ->limit($limit)
             ->get();
 
         return NovinkaResource::collection($articles);

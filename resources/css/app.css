@@ -514,6 +514,12 @@
   color: var(--cms-danger);
 }
 
+.cms-banner--success {
+  background: var(--cms-success-bg);
+  border-color: var(--cms-success-border);
+  color: var(--cms-success);
+}
+
 .cms-state-box {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -912,6 +918,67 @@
   margin: 0;
   font-size: 13px;
   color: var(--muted);
+}
+
+.cms-login-card--wide {
+  max-width: 440px;
+}
+
+.cms-wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+}
+
+.cms-wizard-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cms-wizard-step__num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--lavender);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cms-wizard-step--active {
+  color: var(--purple-deep);
+}
+
+.cms-wizard-step--active .cms-wizard-step__num {
+  border-color: var(--purple);
+  background: var(--purple);
+  color: var(--surface);
+}
+
+.cms-wizard-step--done {
+  color: var(--cms-success);
+}
+
+.cms-wizard-step--done .cms-wizard-step__num {
+  border-color: var(--cms-success-border);
+  background: var(--cms-success-bg);
+  color: var(--cms-success);
+}
+
+.cms-wizard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* Users two-column layout */

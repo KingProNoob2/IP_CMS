@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # End-to-end cURL test suite for the IP_CMS Laravel REST API.
 # Usage:
-#   1. Run migrations and seed the default admin user:
-#        php artisan migrate --seed
+#   1. Run migrations:
+#        php artisan migrate
 #   2. Start the Laravel development server:
 #        php artisan serve --port=8000
 #   3. Run this script in another terminal:
 #        ./tests/api.sh
 #
-# Optional overrides:
-#   BASE_URL=http://127.0.0.1:8000 ADMIN_USER=admin ADMIN_PASS=password123 ./tests/api.sh
+# If no user exists yet, the script automatically completes first-run setup
+# using ADMIN_USER / ADMIN_PASS. If setup is already complete, pass existing
+# credentials via environment variables:
+#   BASE_URL=http://127.0.0.1:8000 ADMIN_USER=youruser ADMIN_PASS=yourpass ./tests/api.sh
 
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:8000}"
-ADMIN_USER="${ADMIN_USER:-admin}"
-ADMIN_PASS="${ADMIN_PASS:-password123}"
+ADMIN_USER="${ADMIN_USER:-cms_test_admin}"
+ADMIN_PASS="${ADMIN_PASS:-testAdminPass123}"
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -52,19 +54,34 @@ CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -d '{"pages":1}')
 assert_status "POST /api/zvirata/scrape without token returns 401" "401" "$CODE"
 
-# 4. Login -> Bearer token
-LOGIN_RESP=$(curl -s -w "\n%{http_code}" \
-    -X POST "$BASE_URL/api/auth/login" \
-    -H "Content-Type: application/json" \
-    -H "Accept: application/json" \
-    -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}")
-LOGIN_CODE=$(echo "$LOGIN_RESP" | tail -n1)
-LOGIN_BODY=$(echo "$LOGIN_RESP" | sed '$d')
-assert_status "POST /api/auth/login" "200" "$LOGIN_CODE"
+# 4. First-run setup (if needed) or login -> Bearer token
+SETUP_STATUS=$(curl -s "$BASE_URL/api/setup/status")
+NEEDS_SETUP=$(php -r '$d = json_decode($argv[1], true); echo !empty($d["needs_setup"]) ? "1" : "0";' "$SETUP_STATUS")
 
-TOKEN=$(php -r '$d = json_decode($argv[1], true); echo $d["token"] ?? "";' "$LOGIN_BODY")
+if [ "$NEEDS_SETUP" = "1" ]; then
+    SETUP_RESP=$(curl -s -w "\n%{http_code}" \
+        -X POST "$BASE_URL/api/setup" \
+        -H "Content-Type: application/json" \
+        -H "Accept: application/json" \
+        -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\",\"password_confirmation\":\"$ADMIN_PASS\"}")
+    SETUP_CODE=$(echo "$SETUP_RESP" | tail -n1)
+    SETUP_BODY=$(echo "$SETUP_RESP" | sed '$d')
+    assert_status "POST /api/setup (first-run wizard)" "201" "$SETUP_CODE"
+    TOKEN=$(php -r '$d = json_decode($argv[1], true); echo $d["token"] ?? "";' "$SETUP_BODY")
+else
+    LOGIN_RESP=$(curl -s -w "\n%{http_code}" \
+        -X POST "$BASE_URL/api/auth/login" \
+        -H "Content-Type: application/json" \
+        -H "Accept: application/json" \
+        -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}")
+    LOGIN_CODE=$(echo "$LOGIN_RESP" | tail -n1)
+    LOGIN_BODY=$(echo "$LOGIN_RESP" | sed '$d')
+    assert_status "POST /api/auth/login" "200" "$LOGIN_CODE"
+    TOKEN=$(php -r '$d = json_decode($argv[1], true); echo $d["token"] ?? "";' "$LOGIN_BODY")
+fi
+
 if [ -z "$TOKEN" ]; then
-    echo "[FAIL] Could not extract Bearer token from login response: $LOGIN_BODY"
+    echo "[FAIL] Could not extract Bearer token from auth/setup response"
     exit 1
 fi
 AUTH_HEADER="Authorization: Bearer $TOKEN"

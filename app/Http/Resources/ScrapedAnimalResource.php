@@ -18,7 +18,7 @@ class ScrapedAnimalResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $baseUrl = rtrim($request->getSchemeAndHttpHost(), '/');
+        $baseUrl = $this->resolveSafeBaseUrl($request);
 
         $images = array_map(
             static function (string $path) use ($baseUrl): string {
@@ -41,5 +41,29 @@ class ScrapedAnimalResource extends JsonResource
             'source_images' => $this->source_images ?? [],
             'scraped_at' => $this->scraped_at?->format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * Prevent untrusted Host header reflection in absolute attachment URLs.
+     */
+    private function resolveSafeBaseUrl(Request $request): string
+    {
+        $appUrl = rtrim((string) config('app.url', ''), '/');
+        $requestHost = strtolower($request->getHost());
+
+        $allowedHosts = array_filter(array_map(
+            static fn ($host) => strtolower((string) $host),
+            array_merge(
+                [parse_url($appUrl, PHP_URL_HOST)],
+                (array) config('app.trusted_hosts', []),
+                app()->isProduction() ? [] : ['localhost', '127.0.0.1', '::1']
+            )
+        ));
+
+        if ($requestHost !== '' && in_array($requestHost, $allowedHosts, true)) {
+            return rtrim($request->getSchemeAndHttpHost(), '/');
+        }
+
+        return $appUrl !== '' ? $appUrl : 'http://localhost';
     }
 }

@@ -1,11 +1,11 @@
 # IP_CMS Documentation
 
-Welcome to the documentation for the **IP_CMS** Laravel 13 backend.
+Documentation for the **IP_CMS** Laravel 13 + Vue 3 application.
 
 ## Contents
 
-1. [Architecture](architecture.md) - Project directory layout, Laravel components, middleware, and request lifecycle.
-2. [Database](database.md) - MySQL `utf8mb4` configuration, migrations, seeders, and Eloquent models.
-3. [API Reference](api-reference.md) - Detailed specification of every REST endpoint, headers, payloads, and status codes.
-4. [Authentication & Security](credentials.md) - Laravel Sanctum Bearer tokens, password hashing, rate limiting, and file upload security.
-5. [Setup & Testing](setup.md) - Local installation, migrations, seeding, serving, PHPUnit tests, and cURL integration tests.
+1. [Architecture](architecture.md) - Project directory layout, Laravel components, security middleware, scraper pipeline, and request lifecycle.
+2. [Database](database.md) - MySQL `utf8mb4` configuration, migrations, Eloquent models, and first-run setup.
+3. [API Reference](api-reference.md) - Detailed specification of every REST endpoint, headers, validation rules, rate limits, and status codes.
+4. [Authentication & Security](credentials.md) - First-run setup lock, Sanctum Bearer tokens, password policy, rate limiting, SSRF guards, CORS scoping, and security headers.
+5. [Setup & Testing](setup.md) - Local installation, migrations, first-run wizard, scraping CLI, PHPUnit tests, and cURL integration tests.

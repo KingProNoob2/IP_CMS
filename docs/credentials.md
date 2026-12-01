@@ -1,51 +1,61 @@
 # Authentication & Security
 
-IP_CMS uses standard **Laravel 13** and **Laravel Sanctum** security mechanisms rather than custom cryptography or flat-file credential storage.
+IP_CMS uses standard **Laravel 13** and **Laravel Sanctum** security mechanisms rather than custom cryptography, hardcoded credentials, or flat-file credential storage.
 
-## 1. Password Hashing
+## 1. First-Run Setup Lock (`SetupController` + `SetupRequest`)
 
-- Passwords are stored in the MySQL `users` table using bcrypt (cost factor controlled by `BCRYPT_ROUNDS` in `.env`, default `12`).
-- The `App\Models\User` model applies Laravel's built-in `'password' => 'hashed'` cast, so assigning a plaintext password on create or update automatically hashes it before saving.
-- The `#[Hidden(['password', 'remember_token'])]` attribute ensures password hashes are never serialized in JSON responses.
+- No default username or password is ever hardcoded in code or seeders.
+- When `users` is empty, `GET /api/setup/status` returns `{"needs_setup": true}` and the Vue router automatically redirects visitors to `/setup`.
+- `POST /api/setup` is rate-limited (`throttle:10,1`), validates username format and password confirmation (`min:8`, `max:128`, `confirmed`), and runs inside a database transaction with `lockForUpdate()` so concurrent requests cannot create duplicate initial accounts.
+- As soon as one user exists, `SetupRequest::authorize()` denies all further `POST /api/setup` requests with HTTP `403` (`{"error": "setup_completed"}`).
+- `DELETE /api/users/{user}` rejects both self-deletion and deleting the final remaining user (`409 Conflict`), ensuring an authenticated user cannot accidentally or maliciously reopen the unauthenticated setup wizard.
+
+## 2. Password Hashing & Policy
+
+- Passwords require `8`–`128` characters (capping length prevents bcrypt CPU DoS on oversized payloads) and are stored using bcrypt (cost factor controlled by `BCRYPT_ROUNDS` in `.env`, default `12`).
+- The `App\Models\User` model applies Laravel's built-in `'password' => 'hashed'` cast, and `#[Hidden(['password', 'remember_token'])]` prevents password hashes from ever being serialized in JSON responses.
 - During login (`AuthController::login`), passwords are verified with `Hash::check()` (constant-time verification). When a requested username does not exist, a check is still performed against a dummy bcrypt hash to avoid timing-based username enumeration.
-- Laravel's `TrimStrings` middleware automatically skips `password`, so leading/trailing spaces in passwords are preserved exactly as entered.
+- Laravel's `TrimStrings` middleware skips `password` and `password_confirmation`, so leading/trailing spaces in passwords are preserved exactly as entered.
 
-## 2. Stateless Bearer Tokens (Laravel Sanctum)
+## 3. Stateless Bearer Tokens (Laravel Sanctum)
 
-- Logging in via `POST /api/auth/login` calls `$user->createToken('api-token')->plainTextToken`.
-- Sanctum stores only the **SHA-256 hash** of the token in `personal_access_tokens`; the plaintext token is returned once in the login response.
-- Protected routes are grouped behind Laravel's `auth:sanctum` middleware in `routes/api.php`.
+- Completing first-run setup (`POST /api/setup`) or logging in (`POST /api/auth/login`) issues a personal access token whose **SHA-256 hash** is stored in `personal_access_tokens`.
+- **Token Expiration**: `config/sanctum.php` enforces token expiration (`SANCTUM_EXPIRATION`, default `480` minutes / 8 hours).
 - **Token Revocation**:
-  - `POST /api/auth/logout` deletes the current access token (`$request->user()->currentAccessToken()->delete()`).
-  - `DELETE /api/users/{user}` deletes all of the user's Sanctum tokens (`$user->tokens()->delete()`) before deleting the user record, immediately cutting off any active sessions.
+  - `POST /api/auth/logout` deletes the current access token.
+  - `PUT /api/users/{user}` (password update) revokes all existing tokens for the target user (preserving only the caller's active token when updating their own password).
+  - `DELETE /api/users/{user}` deletes all of the user's Sanctum tokens before deleting the user record.
 
-## 3. Brute-Force Rate Limiting
+## 4. Rate Limiting
 
-- `POST /api/auth/login` is protected by `throttle:10,1` (10 requests per minute per client IP).
-- Exceeding the limit returns HTTP `429` with `{"error": "too_many_requests", "message": "Too many requests. Please try again later."}`.
+- `POST /api/auth/login` uses the `login` limiter (`10/min` per `username + IP` and `20/min` per IP).
+- `POST /api/setup` is limited to `10/min` per IP.
+- `POST /api/zvirata/scrape` is limited to `5/min` per user/IP (`scrape` limiter).
+- `POST /api/attachments` is limited to `30/min` per user/IP (`uploads` limiter).
+- Exceeding any limit returns HTTP `429` with `{"error": "too_many_requests", "message": "Too many requests. Please try again later."}`.
 
-## 4. SQL Injection Protection
+## 5. Input Validation, XSS & SQL Injection Protection
 
-- All database queries use Eloquent ORM and parameterized prepared statements.
+- All database queries use Eloquent ORM and parameterized prepared statements; list endpoints cap results at `200` records.
 - Keyword searches (`GET /api/zvirata?search=...`) escape SQL `LIKE` wildcards (`%`, `_`, `\`) and bind values via prepared parameters in `ScrapedAnimal::scopeSearch`.
+- Article attachment URLs (`Přílohy.*`) are validated server-side by `App\Rules\SafeAttachmentUrl`, allowing only `https://`, `http://`, or `/api/attachments/[A-Za-z0-9._-]+` (blocking `javascript:`, `data:`, and protocol-relative `//` URLs).
 
-## 5. Scraper Security (SSRF, XXE & Image Validation)
+## 6. Scraper Security (SSRF, Redirects, XXE & Size Caps)
 
-- **Hardcoded Source & Host Allow-List (SSRF Prevention)**: `AnimalScraperService` only ever sends HTTP requests to `https://www.frydekmistek.cz`. Clients cannot supply an arbitrary URL to scrape, and any link or `<img>` URL pointing to another host or non-HTTPS scheme is skipped.
-- **Safe HTML Parsing**: `DOMDocument::loadHTML` runs with `LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING` so external entities and network lookups are disabled.
-- **Request Timeouts & Page Caps**: All outbound HTTP requests enforce a 5-second connect timeout and 15-second total timeout, pagination is bounded (max 25 pages via API, safety ceiling 50 pages in CLI), and visited listing URLs are tracked to prevent infinite pagination loops.
-- **Downloaded Image Validation**: Scraped pictures are verified via `finfo` byte inspection (`image/jpeg`, `image/png`, `image/webp`), capped at 10 MB, and saved with deterministic SHA-256 filenames (`scraped-<hash>.<ext>`) outside `public/`.
+- **Strict Host, Scheme & Port Allow-List**: `AnimalScraperService::isAllowedUrl()` allows only `https://www.frydekmistek.cz` on standard port `443` with no embedded credentials (`user`/`pass`), and rejects protocol-relative `//` URLs.
+- **No Redirect Following**: Outbound HTTP calls use `->withoutRedirecting()` so upstream `301`/`302` responses cannot redirect the scraper to internal or third-party hosts.
+- **Safe HTML Parsing**: `DOMDocument::loadHTML` runs with `LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING`.
+- **Timeouts & Size Caps**: Outbound requests enforce 5-second connect / 15-second total timeouts, cap HTML bodies at 5 MB and images at 10 MB (checking `Content-Length` and payload size), and bound pagination.
+- **Downloaded Image Validation**: Scraped pictures are verified via `finfo` byte inspection (`image/jpeg`, `image/png`, `image/webp`) and saved outside `public/` as `scraped-<sha256>.<ext>`.
 
-## 6. File Upload & Download Security
+## 7. File Upload & Download Security
 
-- **Real MIME inspection**: `UploadAttachmentRequest` uses Laravel's `mimetypes:` rule, which inspects file content rather than trusting the client-provided filename extension.
-- **Size limit**: Manual uploads are capped at 5 MB (`max:5120` KB).
-- **Private storage**: All uploaded and scraped files live on Laravel's `local` disk (`storage/app/private/attachments/`), completely outside `public/`.
-- **Path traversal protection**: `GET /api/attachments/{filename}` restricts `{filename}` via route regex `[A-Za-z0-9._-]+` and sanitizes with `basename()`.
-- **Safe delivery headers**: Responses always send `X-Content-Type-Options: nosniff`, and `text/plain` attachments force `Content-Disposition: attachment`.
+- **Real MIME inspection**: `UploadAttachmentRequest` uses Laravel's `mimetypes:` rule (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain`), max 5 MB (`5120` KB).
+- **Private storage & path traversal protection**: Files live in `storage/app/private/attachments/`; `GET /api/attachments/{filename}` restricts `{filename}` via regex `[A-Za-z0-9._-]+` and `basename()`.
+- **Safe delivery headers**: Responses always send `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`. Only safe raster images (`jpeg`, `png`, `webp`) are served `inline`; `application/pdf` and `text/plain` force `Content-Disposition: attachment`.
 
-## 7. Production Hardening
+## 8. CORS, Host Validation & Security Headers
 
-- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env` so `bootstrap/app.php` never exposes exception classes, file paths, or stack traces on HTTP `500` responses.
-- Serve the application over **HTTPS** in production so Bearer tokens and credentials are encrypted in transit.
-- Change the default seeded admin password immediately after initial setup (`PUT /api/users/admin`) or set `ADMIN_DEFAULT_PASSWORD` in `.env` before running `php artisan db:seed`.
+- **Scoped CORS (`config/cors.php`)**: Cross-origin access (`Access-Control-Allow-Origin: *`) is granted **only** to public read-only endpoints (`GET`/`HEAD`/`OPTIONS` on `/api/zvirata*`, `/api/novinky*`, and `/api/attachments/*`). Auth, setup, and write routes are not exposed cross-origin.
+- **Trusted Hosts**: `bootstrap/app.php` enables `trustHosts()` and `ScrapedAnimalResource` validates the request host against `APP_URL` and `TRUSTED_HOSTS` so spoofed `Host` headers cannot inject untrusted domains into absolute image URLs.
+- **Global Security Headers (`SecurityHeaders` middleware)**: Sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Strict-Transport-Security` over HTTPS, and `Content-Security-Policy` on HTML views.

@@ -17,24 +17,28 @@ use RuntimeException;
  */
 class ScrapedAnimalsController extends Controller
 {
+    private const DEFAULT_LIMIT = 200;
+
+    private const MAX_LIMIT = 200;
+
     /**
      * GET /api/zvirata
      * Lists scraped animals ordered by capture date (newest first).
-     * Supports optional ?search= keyword filter and ?limit= cap.
+     * Supports optional ?search= keyword filter and ?limit= cap (default/max 200).
      */
     public function index(Request $request): AnonymousResourceCollection
     {
         $search = is_string($request->query('search')) ? $request->query('search') : null;
-        $limit = $request->query('limit');
+        $rawLimit = $request->query('limit');
+        $limit = is_numeric($rawLimit) && (int) $rawLimit > 0
+            ? min((int) $rawLimit, self::MAX_LIMIT)
+            : self::DEFAULT_LIMIT;
 
         $query = ScrapedAnimal::query()
             ->search($search)
             ->orderByDesc('capture_date')
-            ->orderByDesc('scraped_at');
-
-        if (is_numeric($limit) && (int) $limit > 0) {
-            $query->limit(min((int) $limit, 200));
-        }
+            ->orderByDesc('scraped_at')
+            ->limit($limit);
 
         return ScrapedAnimalResource::collection($query->get());
     }

@@ -18,7 +18,7 @@ class StoreUserRequest extends FormRequest
     {
         return [
             'username' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9._-]+$/'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8', 'max:128'],
         ];
     }
 
@@ -29,7 +29,8 @@ class StoreUserRequest extends FormRequest
     {
         return [
             'username.regex' => 'Username may only contain letters, numbers, dots, underscores, and hyphens.',
-            'password.min' => 'Password must be at least 6 characters long.',
+            'password.min' => 'Password must be at least 8 characters long.',
+            'password.max' => 'Password may not exceed 128 characters.',
         ];
     }
 }

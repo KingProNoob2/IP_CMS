@@ -31,6 +31,17 @@ class AttachmentController extends Controller
     ];
 
     /**
+     * MIME types safe to display inline (non-active image formats only).
+     *
+     * @var list<string>
+     */
+    private const INLINE_SAFE_MIMES = [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+    ];
+
+    /**
      * POST /api/attachments
      * Uploads a file (multipart/form-data field "file") with a safe UUID filename.
      */
@@ -57,7 +68,7 @@ class AttachmentController extends Controller
 
     /**
      * GET /api/attachments/{filename}
-     * Streams a stored attachment with strict security headers.
+     * Streams a stored attachment with strict security headers and sandboxed CSP.
      */
     public function serve(string $filename): StreamedResponse|JsonResponse
     {
@@ -79,10 +90,11 @@ class AttachmentController extends Controller
         $headers = [
             'Content-Type' => $mime,
             'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'; sandbox",
         ];
 
-        // Force download for plain text so untrusted content is never executed inline
-        $disposition = $mime === 'text/plain' ? 'attachment' : 'inline';
+        // Force download for active/document types (PDF, plain text) so untrusted content cannot execute on our origin
+        $disposition = in_array($mime, self::INLINE_SAFE_MIMES, true) ? 'inline' : 'attachment';
 
         return $disk->response($relativePath, $cleanName, $headers, $disposition);
     }

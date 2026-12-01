@@ -27,6 +27,8 @@ class AnimalScraperService
 
     private const IMAGE_STORAGE_DIR = 'attachments';
 
+    private const MAX_HTML_BYTES = 5 * 1024 * 1024; // 5 MB
+
     private const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 
     /**
@@ -269,10 +271,18 @@ class AnimalScraperService
             try {
                 $response = Http::timeout(15)
                     ->connectTimeout(5)
+                    ->withoutRedirecting()
                     ->withUserAgent('IP_CMS-Scraper/1.0')
                     ->get($url);
 
                 if (! $response->successful()) {
+                    $resolvedUrls[] = $url;
+
+                    continue;
+                }
+
+                $contentLength = $response->header('Content-Length');
+                if (is_numeric($contentLength) && (int) $contentLength > self::MAX_IMAGE_BYTES) {
                     $resolvedUrls[] = $url;
 
                     continue;
@@ -344,6 +354,7 @@ class AnimalScraperService
 
         $response = Http::timeout(15)
             ->connectTimeout(5)
+            ->withoutRedirecting()
             ->withUserAgent('IP_CMS-Scraper/1.0')
             ->get($url);
 
@@ -351,7 +362,17 @@ class AnimalScraperService
             throw new RuntimeException("Failed to fetch {$url} (HTTP {$response->status()}).");
         }
 
-        return $response->body();
+        $contentLength = $response->header('Content-Length');
+        if (is_numeric($contentLength) && (int) $contentLength > self::MAX_HTML_BYTES) {
+            throw new RuntimeException("Response from {$url} exceeds maximum allowed HTML size.");
+        }
+
+        $body = $response->body();
+        if (strlen($body) > self::MAX_HTML_BYTES) {
+            throw new RuntimeException("Response from {$url} exceeds maximum allowed HTML size.");
+        }
+
+        return $body;
     }
 
     /**
@@ -445,7 +466,7 @@ class AnimalScraperService
      */
     private function normalizeUrl(string $url): ?string
     {
-        if ($url === '') {
+        if ($url === '' || str_starts_with($url, '//')) {
             return null;
         }
 
@@ -457,13 +478,22 @@ class AnimalScraperService
     }
 
     /**
-     * Strict SSRF allow-list: only allow HTTPS URLs on www.frydekmistek.cz.
+     * Strict SSRF allow-list: only allow standard HTTPS (port 443) URLs on www.frydekmistek.cz
+     * with no embedded credentials.
      */
     private function isAllowedUrl(string $url): bool
     {
         $parts = parse_url($url);
 
         if (! is_array($parts)) {
+            return false;
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        if (isset($parts['port']) && (int) $parts['port'] !== 443) {
             return false;
         }
 

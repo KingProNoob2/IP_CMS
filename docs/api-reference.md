@@ -8,20 +8,58 @@ All endpoints live under `/api` and return `application/json` encoded with `JSON
   - `Content-Type: application/json`
   - `Accept: application/json`
 - Protected routes require:
-  - `Authorization: Bearer <token>`
-- CORS is enabled for `/api/*` via `config/cors.php` (`Access-Control-Allow-Origin: *`), allowing external websites outside the CMS to call public endpoints (`GET /api/zvirata`, `GET /api/zvirata/{uid}`, `GET /api/novinky`, `GET /api/attachments/{filename}`) directly from client-side JavaScript.
+  - `Authorization: Bearer <token>` (tokens expire after `SANCTUM_EXPIRATION` minutes, default `480`)
+- CORS is enabled strictly for public read-only endpoints (`GET`/`HEAD`/`OPTIONS` on `/api/zvirata*`, `/api/novinky*`, and `/api/attachments/*`) via `config/cors.php` (`Access-Control-Allow-Origin: *`); auth, setup, and write routes remain same-origin.
 
 ---
 
-## 1. Authentication
+## 1. First-Run Setup & Authentication
 
-### `POST /api/auth/login` (Public, rate-limited: 10 req/min)
+### `GET /api/setup/status` (Public)
+
+Reports whether the database has no users yet and requires first-run setup:
+
+- `200 OK`: `{"needs_setup": true}` or `{"needs_setup": false}`
+
+### `POST /api/setup` (Public, one-time, rate-limited: 10 req/min)
+
+Creates the initial administrator account when no user exists in the database and returns a Sanctum Bearer token. Automatically locks itself once any user exists.
 
 Request body:
 ```json
 {
-  "username": "admin",
-  "password": "password123"
+  "username": "your_admin",
+  "name": "Správce",
+  "password": "yourStrongPassword",
+  "password_confirmation": "yourStrongPassword"
+}
+```
+
+Field rules:
+- `username`: required string, max 100 chars, regex `/^[a-zA-Z0-9._-]+$/`
+- `name`: optional string, max 255 chars (defaults to `username`)
+- `password`: required string, `8`–`128` chars, must match `password_confirmation`
+
+Responses:
+- `201 Created`:
+  ```json
+  {
+    "message": "Initial setup completed successfully.",
+    "token": "1|plainTextSanctumToken...",
+    "user": "your_admin"
+  }
+  ```
+- `403 Forbidden`: `{"error": "setup_completed", "message": "Initial setup has already been completed."}`
+- `422 Unprocessable Entity`: Validation failed.
+- `429 Too Many Requests`: Rate limit exceeded.
+
+### `POST /api/auth/login` (Public, rate-limited: 10 req/min per `username+IP`, 20 req/min per IP)
+
+Request body:
+```json
+{
+  "username": "your_admin",
+  "password": "yourStrongPassword"
 }
 ```
 
@@ -30,11 +68,11 @@ Request body:
   {
     "message": "Login successful",
     "token": "1|plainTextSanctumToken...",
-    "user": "admin"
+    "user": "your_admin"
   }
   ```
 - `401 Unauthorized`: Invalid username or password.
-- `422 Unprocessable Entity`: Missing `username` or `password`.
+- `422 Unprocessable Entity`: Missing `username` or `password` (max `128` chars).
 - `429 Too Many Requests`: Rate limit exceeded.
 
 ### `POST /api/auth/logout` (Protected)
@@ -48,11 +86,14 @@ Revokes the Bearer token used in the current request.
 
 ## 2. Novinky (News)
 
-### `GET /api/novinky` (Public)
+### `GET /api/novinky` (Public, CORS-enabled)
 
-Returns a JSON array of all news articles ordered by `timestamp` descending.
+Returns a JSON array of news articles ordered by `timestamp` descending.
 
-### `GET /api/novinky/{uid}` (Public)
+Optional query parameter:
+- `limit`: positive integer (default `200`, capped at `200`)
+
+### `GET /api/novinky/{uid}` (Public, CORS-enabled)
 
 Returns a single article or `404 Not Found`.
 
@@ -72,7 +113,7 @@ Field rules:
 - `Title`: required string, max 255 characters
 - `Subtitle`: required string, max 255 characters
 - `Content`: required string
-- `Přílohy` (or `prilohy`): optional JSON array or `null`
+- `Přílohy` (or `prilohy`): optional JSON array (max 25 items) or `null`; each item must be max 2048 chars and pass `SafeAttachmentUrl` (`https://`, `http://`, or `/api/attachments/[A-Za-z0-9._-]+`)
 
 Response (`201 Created`, header `Location: /api/novinky/{uid}`):
 ```json
@@ -109,7 +150,7 @@ Returns scraped animals ordered by `capture_date` descending, then `scraped_at` 
 
 Optional query parameters:
 - `search`: case-insensitive keyword filter matching `title` or `content`
-- `limit`: positive integer (capped at `200`)
+- `limit`: positive integer (default `200`, capped at `200`)
 
 Response item schema:
 ```json
@@ -125,13 +166,13 @@ Response item schema:
 }
 ```
 
-Note: `images` always returns full absolute URLs so external sites on other origins can render the images directly.
+Note: `images` always returns full absolute URLs resolved against trusted hosts (`APP_URL` / `TRUSTED_HOSTS`) so external sites on other origins can render the images directly without Host-header spoofing risk.
 
 ### `GET /api/zvirata/{uid}` (Public, CORS-enabled)
 
 Returns a single scraped animal record or `404 Not Found`.
 
-### `POST /api/zvirata/scrape` (Protected)
+### `POST /api/zvirata/scrape` (Protected, rate-limited: 5 req/min)
 
 Triggers scraping of listing pages and their animal detail pages, upserting results by `source_url` and optionally caching full-resolution pictures locally.
 
@@ -161,6 +202,7 @@ Responses:
   }
   ```
 - `422 Unprocessable Entity`: Invalid `pages` or `download_images` value.
+- `429 Too Many Requests`: Rate limit exceeded.
 - `502 Bad Gateway`: Upstream site could not be fetched.
 
 ---
@@ -169,7 +211,7 @@ Responses:
 
 ### `GET /api/users`
 
-- Without query params: returns `200 OK` `{"users": ["admin", "editor"]}`.
+- Without query params: returns `200 OK` `{"users": ["your_admin", "editor"]}`.
 - With `?user={username}`: returns `200 OK` `{"user": "editor", "exists": true}` or `404 Not Found`.
 
 ### `POST /api/users`
@@ -184,7 +226,7 @@ Request body:
 
 Field rules:
 - `username`: required string, max 100 chars, regex `/^[a-zA-Z0-9._-]+$/`
-- `password`: required string, min 6 chars
+- `password`: required string, `8`–`128` chars
 
 Responses:
 - `201 Created`: `{"message": "User created successfully", "user": "editor"}`
@@ -192,6 +234,8 @@ Responses:
 - `422 Unprocessable Entity`: Validation failed.
 
 ### `PUT /api/users/{username}`
+
+Updates the user's password (`8`–`128` chars) and revokes existing Sanctum tokens for that user (keeping only the caller's current token when updating their own password).
 
 Request body:
 ```json
@@ -205,16 +249,17 @@ Request body:
 
 ### `DELETE /api/users/{username}`
 
-Deletes the user and immediately revokes all their Sanctum Bearer tokens in `personal_access_tokens`.
+Deletes the user and immediately revokes all their Sanctum Bearer tokens in `personal_access_tokens`. Deleting your own account or the last remaining user is rejected to keep the CMS locked against unauthenticated setup.
 
 - `200 OK`: `{"message": "User deleted successfully", "user": "editor"}`
 - `404 Not Found`: User does not exist.
+- `409 Conflict`: Attempted self-deletion or deletion of the last remaining user account.
 
 ---
 
 ## 5. Attachments
 
-### `POST /api/attachments` (Protected)
+### `POST /api/attachments` (Protected, rate-limited: 30 req/min)
 
 - Request: `multipart/form-data` with field `file`
 - Max size: `5120` KB (5 MB)
@@ -239,7 +284,8 @@ Response headers:
 - `Content-Type`: detected MIME type
 - `X-Content-Type-Options: nosniff`
 - `Access-Control-Allow-Origin: *`
-- `Content-Disposition: attachment` for `text/plain`; `inline` for images/PDFs.
+- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`
+- `Content-Disposition: attachment` for `text/plain` and `application/pdf`; `inline` for images.
 
 Returns `404 Not Found` if the file does not exist.
 

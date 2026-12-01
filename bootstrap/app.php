@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureValidJson;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\UnescapedUnicodeJson;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -20,6 +21,31 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(SecurityHeaders::class);
+
+        $middleware->trustHosts(at: function (): array {
+            $patterns = [];
+
+            $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+            if (is_string($appHost) && $appHost !== '') {
+                $patterns[] = '^'.preg_quote($appHost, '/').'$';
+            }
+
+            foreach ((array) config('app.trusted_hosts', []) as $host) {
+                if (is_string($host) && $host !== '') {
+                    $patterns[] = '^'.preg_quote($host, '/').'$';
+                }
+            }
+
+            if (! app()->isProduction()) {
+                $patterns[] = '^localhost$';
+                $patterns[] = '^127\.0\.0\.1$';
+                $patterns[] = '^::1$';
+            }
+
+            return array_values(array_unique($patterns));
+        }, subdomains: false);
+
         $middleware->api(prepend: [
             EnsureValidJson::class,
         ]);

@@ -1,6 +1,6 @@
 # Database
 
-IP_CMS uses **MySQL** (`utf8mb4` / `utf8mb4_unicode_ci`) in development and production, managed exclusively through **Laravel Migrations**, **Seeders**, and **Eloquent ORM**. Automated PHPUnit tests run against an in-memory SQLite database configured in `phpunit.xml`.
+IP_CMS uses **MySQL** (`utf8mb4` / `utf8mb4_unicode_ci`) in development and production, managed exclusively through **Laravel Migrations** and **Eloquent ORM**. Automated PHPUnit tests run against an in-memory SQLite database configured in `phpunit.xml`.
 
 ## Configuration
 
@@ -23,10 +23,10 @@ CREATE DATABASE IF NOT EXISTS app_db
   COLLATE utf8mb4_unicode_ci;
 ```
 
-Run migrations and seeders:
+Run migrations:
 
 ```bash
-php artisan migrate --seed
+php artisan migrate
 ```
 
 ---
@@ -80,7 +80,9 @@ Stores animals scraped from Frydek-Mistek Municipal Police (`frydekmistek.cz`). 
 
 ---
 
-## Seeders (`database/seeders/`)
+## Initial Data & First-Run Setup
 
-- `UserSeeder`: Creates the default `admin` user (password from `ADMIN_DEFAULT_PASSWORD` or `password123`) using `firstOrCreate`.
-- `DatabaseSeeder`: Runs `UserSeeder`. News articles are created through the CMS/API, and animals are populated via `php artisan scrape:animals` or `POST /api/zvirata/scrape`.
+No default users or placeholder articles are seeded (`database/seeders/DatabaseSeeder.php` is intentionally empty):
+- **Initial user**: Created interactively via the first-run setup wizard (`/setup` / `POST /api/setup`) when `users` is empty.
+- **News articles**: Created through the CMS or `POST /api/novinky`.
+- **Animals**: Populated via the setup wizard, the CMS (`/zvirata`), `php artisan scrape:animals`, or `POST /api/zvirata/scrape`.

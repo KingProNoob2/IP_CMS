@@ -12,6 +12,13 @@ window.addEventListener('cms-auth-changed', () => {
 export function useAuth() {
   const isAuthenticated = computed(() => !!token.value);
 
+  const completeSetup = async (payload) => {
+    const data = await api.completeSetup(payload);
+    token.value = data.token;
+    user.value = data.user || payload.username;
+    return data;
+  };
+
   const login = async (username, password) => {
     const data = await api.login(username, password);
     token.value = data.token;
@@ -29,6 +36,7 @@ export function useAuth() {
     token,
     user,
     isAuthenticated,
+    completeSetup,
     login,
     logout,
   };

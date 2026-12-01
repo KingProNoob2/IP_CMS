@@ -112,10 +112,10 @@
                 v-model="newPassword"
                 type="password"
                 class="cms-input"
-                minlength="6"
+                minlength="8"
                 required
               />
-              <span class="cms-field__hint">Minimálně 6 znaků.</span>
+              <span class="cms-field__hint">Minimálně 8 znaků.</span>
             </div>
 
             <button
@@ -163,11 +163,11 @@
                 v-model="updatedPassword"
                 type="password"
                 class="cms-input"
-                minlength="6"
+                minlength="8"
                 required
                 autofocus
               />
-              <span class="cms-field__hint">Minimálně 6 znaků.</span>
+              <span class="cms-field__hint">Minimálně 8 znaků.</span>
             </div>
           </div>
 

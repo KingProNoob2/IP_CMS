@@ -17,7 +17,7 @@ class UpdateUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8', 'max:128'],
         ];
     }
 
@@ -27,7 +27,8 @@ class UpdateUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'password.min' => 'Password must be at least 6 characters long.',
+            'password.min' => 'Password must be at least 8 characters long.',
+            'password.max' => 'Password may not exceed 128 characters.',
         ];
     }
 }

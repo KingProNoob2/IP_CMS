@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\SafeAttachmentUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateNovinkaRequest extends FormRequest
@@ -30,8 +31,8 @@ class UpdateNovinkaRequest extends FormRequest
             'Title' => ['required', 'string', 'max:255'],
             'Subtitle' => ['required', 'string', 'max:255'],
             'Content' => ['required', 'string'],
-            'Přílohy' => ['nullable', 'array'],
-            'Přílohy.*' => ['required', 'string'],
+            'Přílohy' => ['nullable', 'array', 'max:25'],
+            'Přílohy.*' => ['required', 'string', 'max:2048', new SafeAttachmentUrl],
         ];
     }
 

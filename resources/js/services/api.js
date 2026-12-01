@@ -17,7 +17,7 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Clear stale credentials on 401 so App.vue redirects to /login
+// Clear stale credentials on 401 so App.vue redirects to /login (or /setup)
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -33,6 +33,30 @@ apiClient.interceptors.response.use(
 );
 
 export const api = {
+  // First-Run Setup
+  async getSetupStatus() {
+    const res = await apiClient.get('/setup/status');
+    return res.data;
+  },
+
+  async completeSetup({ username, name = '', password, password_confirmation }) {
+    const payload = {
+      username,
+      password,
+      password_confirmation,
+    };
+    if (name && name.trim()) {
+      payload.name = name.trim();
+    }
+    const res = await apiClient.post('/setup', payload);
+    if (res.data?.token) {
+      localStorage.setItem('cms_auth_token', res.data.token);
+      localStorage.setItem('cms_auth_user', res.data.user || username);
+      window.dispatchEvent(new Event('cms-auth-changed'));
+    }
+    return res.data;
+  },
+
   // Authentication
   async login(username, password) {
     const res = await apiClient.post('/auth/login', { username, password });
@@ -146,11 +170,16 @@ export const api = {
   },
 
   resolveAttachmentUrl(pathOrUrl) {
-    if (!pathOrUrl) return '';
-    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-      return pathOrUrl;
+    if (typeof pathOrUrl !== 'string') return '';
+    const trimmed = pathOrUrl.trim();
+    if (!trimmed || trimmed.startsWith('//')) return '';
+    if (/^\/api\/attachments\/[A-Za-z0-9._-]+$/.test(trimmed) && !trimmed.includes('..')) {
+      return trimmed;
     }
-    return pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`;
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      return trimmed;
+    }
+    return '';
   },
 };
 
